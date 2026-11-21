@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'BiteReady',
           description:
             'কুকুর কামড়ালে বা আঁচড় দিলে কী করবেন, কোথায় যাবেন — বাংলা ও ইংরেজিতে করণীয় এবং চিকিৎসাকেন্দ্রের তথ্য।',
-          theme_color: '#0F766E',
-          background_color: '#F8FAFC',
+          theme_color: '#145B52',
+          background_color: '#F7F5EF',
           display: 'standalone',
           start_url: '/',
           scope: '/',

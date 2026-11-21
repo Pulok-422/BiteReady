@@ -1,26 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import type {Language, Screen} from './App';
+import type { Language, Screen } from './i18n/translations';
 
 const labels = {
   en: {
-    title: 'Voice navigation',
-    notice: 'A short recording is sent to Google Gemini to choose a screen. Avoid including names or other personal details.',
+    title: 'Voice navigation (optional)',
+    notice:
+      'A short audio clip is sent to Google Gemini only to suggest a screen. Do not speak names or personal details.',
     record: 'Record voice command',
     stop: 'Stop recording',
     busy: 'Checking your command…',
-    error: 'Voice navigation could not understand the command. Use the navigation buttons above.',
+    error: 'Voice navigation could not understand the command. Use the buttons on screen.',
     confirm: 'Open suggested screen',
-    names: {action: 'What to do', care: 'Find care', prevention: 'Prevention'},
+    names: {
+      action: 'What to do',
+      care: 'Find care',
+      followup: 'Next visit',
+      prevention: 'Prevention',
+      staff: 'Staff portal',
+    },
   },
   bn: {
-    title: 'কথা বলে স্ক্রিন খুলুন',
-    notice: 'স্ক্রিন বাছাই করতে ছোট রেকর্ডিংটি Google Gemini-তে পাঠানো হয়। নাম বা ব্যক্তিগত তথ্য বলবেন না।',
+    title: 'কথা বলে স্ক্রিন খুলুন (ঐচ্ছিক)',
+    notice:
+      'সঠিক স্ক্রিন প্রস্তাব করার জন্য ছোট অডিওটি Google Gemini-তে পাঠানো হয়। নাম বা ব্যক্তিগত তথ্য বলবেন না।',
     record: 'ভয়েস রেকর্ড করুন',
     stop: 'রেকর্ড বন্ধ করুন',
     busy: 'আপনার নির্দেশ বোঝার চেষ্টা চলছে…',
-    error: 'নির্দেশ বোঝা যায়নি। উপরের বাটনগুলো ব্যবহার করুন।',
+    error: 'নির্দেশ বোঝা যায়নি। স্ক্রিনের বাটনগুলো ব্যবহার করুন।',
     confirm: 'প্রস্তাবিত স্ক্রিন খুলুন',
-    names: {action: 'করণীয়', care: 'চিকিৎসাকেন্দ্র', prevention: 'প্রতিরোধ'},
+    names: {
+      action: 'করণীয়',
+      care: 'চিকিৎসাকেন্দ্র',
+      followup: 'পরবর্তী ভিজিট',
+      prevention: 'প্রতিরোধ',
+      staff: 'কর্মী পোর্টাল',
+    },
   },
 };
 
@@ -28,26 +42,35 @@ function screenForIntent(intent: unknown): Screen | undefined {
   if (intent === 'OPEN_BITE_CARD') return 'action';
   if (intent === 'FIND_CARE') return 'care';
   if (intent === 'OPEN_PRACTICE') return 'prevention';
+  return undefined;
 }
 
-export function VoiceNavigation({language, online, onOpen}: {
+export function VoiceNavigation({
+  language,
+  online,
+  onOpen,
+}: {
   language: Language;
   online: boolean;
   onOpen: (screen: Screen) => void;
 }) {
   const [configured, setConfigured] = useState(false);
-  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'sending' | 'error'>('idle');
+  const [state, setState] = useState<
+    'idle' | 'starting' | 'recording' | 'sending' | 'error'
+  >('idle');
   const [suggestion, setSuggestion] = useState<Screen>();
   const stopRecording = useRef<() => void>(() => {});
   const t = labels[language];
 
   useEffect(() => {
     setConfigured(false);
-    if (!online || !navigator.mediaDevices || typeof MediaRecorder === 'undefined') return;
+    if (!online || !navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+      return;
+    }
     const controller = new AbortController();
-    fetch('/api/voice-status', {signal: controller.signal})
-      .then(response => response.ok ? response.json() : null)
-      .then(data => setConfigured(data?.configured === true))
+    fetch('/api/voice-status', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setConfigured(data?.configured === true))
       .catch(() => {});
     return () => controller.abort();
   }, [online]);
@@ -57,11 +80,11 @@ export function VoiceNavigation({language, online, onOpen}: {
     setState('starting');
     let stream: MediaStream | undefined;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       const chunks: Blob[] = [];
-      const stopTracks = () => stream?.getTracks().forEach(track => track.stop());
-      recorder.ondataavailable = event => chunks.push(event.data);
+      const stopTracks = () => stream?.getTracks().forEach((track) => track.stop());
+      recorder.ondataavailable = (event) => chunks.push(event.data);
       recorder.start();
       const timer = window.setTimeout(() => stopRecording.current(), 9500);
       stopRecording.current = () => {
@@ -78,7 +101,7 @@ export function VoiceNavigation({language, online, onOpen}: {
         stopTracks();
         setState('sending');
         try {
-          const audio = new Blob(chunks, {type: recorder.mimeType});
+          const audio = new Blob(chunks, { type: recorder.mimeType });
           const audioBase64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result).split(',')[1]);
@@ -87,11 +110,13 @@ export function VoiceNavigation({language, online, onOpen}: {
           });
           const response = await fetch('/api/voice-intent', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({audioBase64, mimeType: recorder.mimeType}),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audioBase64, mimeType: recorder.mimeType }),
             signal: AbortSignal.timeout(15000),
           });
-          const next = response.ok ? screenForIntent((await response.json()).intent) : undefined;
+          const next = response.ok
+            ? screenForIntent((await response.json()).intent)
+            : undefined;
           setSuggestion(next);
           setState(next ? 'idle' : 'error');
         } catch {
@@ -100,27 +125,58 @@ export function VoiceNavigation({language, online, onOpen}: {
       };
       setState('recording');
     } catch {
-      stream?.getTracks().forEach(track => track.stop());
+      stream?.getTracks().forEach((track) => track.stop());
       setState('error');
     }
   }
 
   if (!configured && state === 'idle') return null;
+
   return (
-    <section className="space-y-2 rounded-xl border bg-white p-4">
-      <h2 className="font-bold">{t.title}</h2>
-      <p className="text-sm">{t.notice}</p>
-      {state === 'recording' ? (
-        <button className="min-h-11 font-semibold underline" onClick={() => stopRecording.current()}>{t.stop}</button>
-      ) : (
-        <button className="min-h-11 font-semibold underline disabled:opacity-50" disabled={!configured || state === 'starting' || state === 'sending'} onClick={record}>{t.record}</button>
+    <section className="rounded-xl border border-[#172724]/15 bg-white p-4 space-y-2">
+      <h2 className="text-base font-bold text-[#172724]">{t.title}</h2>
+      <p className="text-sm text-[#172724]/80">{t.notice}</p>
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        {state === 'recording' ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-[#991B1B] bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#991B1B]"
+            onClick={() => stopRecording.current()}
+          >
+            {t.stop}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-[#172724]/25 bg-[#F7F5EF] px-4 py-2 text-sm font-semibold text-[#172724] hover:bg-[#EFECE3] disabled:opacity-50"
+            disabled={!configured || state === 'starting' || state === 'sending'}
+            onClick={record}
+          >
+            {t.record}
+          </button>
+        )}
+        {suggestion && (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg bg-[#145B52] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F463F]"
+            onClick={() => {
+              onOpen(suggestion);
+              setSuggestion(undefined);
+            }}
+          >
+            {t.confirm} · {t.names[suggestion]}
+          </button>
+        )}
+      </div>
+      {state === 'sending' && (
+        <p role="status" className="text-sm text-[#172724]/80">
+          {t.busy}
+        </p>
       )}
-      {state === 'sending' && <p role="status">{t.busy}</p>}
-      {state === 'error' && <p role="status">{t.error}</p>}
-      {suggestion && (
-        <button className="ml-3 min-h-11 font-semibold underline" onClick={() => { onOpen(suggestion); setSuggestion(undefined); }}>
-          {t.confirm} · {t.names[suggestion]}
-        </button>
+      {state === 'error' && (
+        <p role="status" className="text-sm text-[#92400E]">
+          {t.error}
+        </p>
       )}
     </section>
   );
