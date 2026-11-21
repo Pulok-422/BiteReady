@@ -1,6 +1,6 @@
 {
   "name": "BiteReady",
-  "description": "কুকুর কামড়ালে বা আঁচড় দিলে কী করবেন, কোথায় যাবেন — ঢাকা শহরের জন্য বাংলা-প্রথম জরুরি প্রস্তুতি ও চিকিৎসাকেন্দ্র নির্দেশিকা (Theme 016 Promotion)।",
+  "description": "কুকুর কামড়ালে বা আঁচড় দিলে কী করবেন, কোথায় যাবেন — বাংলা ও ইংরেজিতে করণীয় এবং চিকিৎসাকেন্দ্রের তথ্য।",
   "requestFramePermissions": ["geolocation", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

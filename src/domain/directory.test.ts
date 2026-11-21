@@ -7,7 +7,7 @@ import {
   isServiceExpired,
   queryFacilities,
   validateReleaseReadiness,
-} from './directory';
+} from './directory.ts';
 import {
   createDemoSnapshot,
   DEMO_APPROVED_CONTACTS,
@@ -16,7 +16,7 @@ import {
   DEMO_REFERENCE_DATE,
   DEMO_REVIEWED_CONTENT,
   DEMO_SHAHBAGH_CENTER,
-} from './demoData';
+} from './testFixtures.ts';
 
 test('buildPublicSnapshot excludes DRAFT facilities/services and strips internalNotes', () => {
   const snapshot = buildPublicSnapshot({

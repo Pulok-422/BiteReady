@@ -1,423 +1,216 @@
-import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  BookOpenCheck,
-  Download,
-  Home,
-  MapPin,
-  Mic,
-  WifiOff,
-} from 'lucide-react';
-import { ActionCardView } from './components/ActionCardView';
-import { CareFinderView } from './components/CareFinderView';
-import { DirectoryAdminView } from './components/DirectoryAdminView';
-import { HomeView } from './components/HomeView';
-import { OfflinePackModal } from './components/OfflinePackModal';
-import { PracticeView } from './components/PracticeView';
-import { PrintShareView } from './components/PrintShareView';
-import { VoiceModal } from './components/VoiceModal';
-import {
-  createDemoSnapshot,
-  DEMO_REVIEWED_CONTENT,
-} from './domain/demoData';
-import {
-  OFFLINE_PACK_STORAGE_KEY,
-  validateOfflinePackCandidate,
-} from './domain/offlinePack';
-import type {
-  DirectorySnapshot,
-  OfflinePackStatus,
-  VoiceIntent,
-} from './domain/types';
+import { useEffect, useRef, useState } from 'react';
+import facilities from './domain/facilities.json';
+import { VoiceNavigation } from './VoiceNavigation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 
-type ActiveScreen =
-  | 'home'
-  | 'action'
-  | 'care'
-  | 'practice'
-  | 'print'
-  | 'admin';
+export type Language = 'bn' | 'en';
+export type Screen = 'action' | 'care' | 'prevention';
 
-function loadInitialOfflineStatus(): OfflinePackStatus {
-  try {
-    const raw = window.localStorage.getItem(OFFLINE_PACK_STORAGE_KEY);
-    if (!raw) {
-      return {
-        hasActivePack: false,
-        activePack: null,
-        savedAtIso: null,
-        lastErrorBn: null,
-        lastSuccessBn: null,
-      };
-    }
-    const parsed = JSON.parse(raw) as {
-      activePack: OfflinePackStatus['activePack'];
-      savedAtIso: string | null;
-    };
-    const check = validateOfflinePackCandidate(parsed.activePack);
-    if (!check.valid || !parsed.activePack) {
-      return {
-        hasActivePack: false,
-        activePack: null,
-        savedAtIso: null,
-        lastErrorBn: null,
-        lastSuccessBn: null,
-      };
-    }
-    return {
-      hasActivePack: true,
-      activePack: parsed.activePack,
-      savedAtIso: parsed.savedAtIso,
-      lastErrorBn: null,
-      lastSuccessBn: null,
-    };
-  } catch {
-    return {
-      hasActivePack: false,
-      activePack: null,
-      savedAtIso: null,
-      lastErrorBn: null,
-      lastSuccessBn: null,
-    };
-  }
+const copy = {
+  en: {
+    nav: {action: 'What to do', care: 'Find care', prevention: 'Prevention'},
+    heading: 'Dog bite or scratch?',
+    emergency: 'For a life-threatening emergency, call 999.',
+    wash: 'Wash the wound immediately with soap and running water for at least 15 minutes.',
+    care: 'Seek medical assessment as soon as possible after a bite or scratch, or if saliva gets into the eyes, mouth or broken skin. If you are unsure what happened, seek medical advice promptly. Do not wait for symptoms.',
+    ask: 'A clinician can assess whether you need rabies vaccine and other treatment.',
+    prevention: 'Avoid approaching unfamiliar dogs. Teach children to give dogs space, especially when dogs are eating, sleeping or caring for puppies. Keep pet dogs vaccinated against rabies.',
+    print: 'Print or save this guidance',
+    coverage: 'This directory has partial coverage of Dhaka and Chattogram. For options closer to you, call Health Batayan on 16263 or seek prompt assessment at a nearby health facility.',
+    area: 'District', all: 'All listed districts', dhaka: 'Dhaka', chattogram: 'Chattogram',
+    quiz: 'What should you do after a dog scratch?',
+    wait: 'Wait for symptoms', seek: 'Wash it and seek medical assessment promptly',
+    correct: 'Correct. Wash the wound promptly and seek assessment.',
+    retry: 'Wash the wound and seek assessment promptly. Do not wait for symptoms.',
+    locate: 'Use my location',
+    locating: 'Finding your location…',
+    locationError: 'Location is unavailable. You can still see the address and call for help.',
+    distance: 'straight-line distance',
+    availability: 'Opening hours, vaccine stock and rabies immunoglobulin availability are unconfirmed. Call ahead if possible and seek care promptly.',
+    call: 'Call registry contact',
+    directions: 'Open map',
+    sources: 'Sources',
+    checked: 'Sources checked',
+    registry: 'DGHS facility registry',
+    service: 'Rabies service evidence',
+    offline: 'Offline. Saved guidance and facility details are available. Map links and voice require internet.',
+    local: 'Your location is used on this device to measure distance. The map opens an external service.',
+    guidance: 'WHO rabies guidance',
+    hotline: 'Health Batayan',
+  },
+  bn: {
+    nav: {action: 'করণীয়', care: 'চিকিৎসাকেন্দ্র', prevention: 'প্রতিরোধ'},
+    heading: 'কুকুর কামড়েছে বা আঁচড় দিয়েছে?',
+    emergency: 'জীবনঝুঁকি থাকলে ৯৯৯ নম্বরে কল করুন।',
+    wash: 'ক্ষতটি অবিলম্বে সাবান ও প্রবাহমান পানি দিয়ে অন্তত ১৫ মিনিট ধুয়ে ফেলুন।',
+    care: 'কামড় বা আঁচড় লাগলে, অথবা চোখ, মুখ বা কাটা ত্বকে কুকুরের লালা লাগলে যত দ্রুত সম্ভব চিকিৎসকের কাছে যান। কী ঘটেছে বুঝতে না পারলেও দ্রুত চিকিৎসকের পরামর্শ নিন। লক্ষণের জন্য অপেক্ষা করবেন না।',
+    ask: 'জলাতঙ্কের টিকা এবং অন্য কোনো চিকিৎসা প্রয়োজন কি না, তা চিকিৎসক নির্ধারণ করবেন।',
+    prevention: 'অপরিচিত কুকুরের কাছে যাবেন না। কুকুর খাওয়ার সময়, ঘুমানোর সময় বা বাচ্চার কাছে থাকলে দূরে থাকতে শিশুদের শেখান। পোষা কুকুরকে নিয়মিত জলাতঙ্কের টিকা দিন।',
+    print: 'নির্দেশনা প্রিন্ট বা সেভ করুন',
+    coverage: 'এই তালিকায় ঢাকা ও চট্টগ্রামের কয়েকটি কেন্দ্র আছে। কাছাকাছি বিকল্প জানতে স্বাস্থ্য বাতায়ন ১৬২৬৩ নম্বরে কল করুন, অথবা দ্রুত নিকটস্থ স্বাস্থ্যকেন্দ্রে চিকিৎসকের পরামর্শ নিন।',
+    area: 'জেলা', all: 'তালিকার সব জেলা', dhaka: 'ঢাকা', chattogram: 'চট্টগ্রাম',
+    quiz: 'কুকুর আঁচড় দিলে কী করবেন?',
+    wait: 'লক্ষণ দেখা দেওয়ার জন্য অপেক্ষা করব', seek: 'ক্ষত ধুয়ে দ্রুত চিকিৎসকের কাছে যাব',
+    correct: 'ঠিক। ক্ষত ধুয়ে দ্রুত চিকিৎসকের কাছে যান।',
+    retry: 'ক্ষত ধুয়ে দ্রুত চিকিৎসকের কাছে যান। লক্ষণের জন্য অপেক্ষা করবেন না।',
+    locate: 'আমার অবস্থান ব্যবহার করুন',
+    locating: 'আপনার অবস্থান খোঁজা হচ্ছে…',
+    locationError: 'অবস্থান জানা যায়নি। ঠিকানা দেখতে ও সহায়তার জন্য কল করতে পারবেন।',
+    distance: 'সরলরেখায় দূরত্ব',
+    availability: 'সেবার সময়, টিকার মজুত ও র‍্যাবিস ইমিউনোগ্লোবুলিনের (RIG) প্রাপ্যতা নিশ্চিত করা হয়নি। সম্ভব হলে আগে ফোন করুন এবং দ্রুত চিকিৎসা নিন।',
+    call: 'রেজিস্ট্রির নম্বরে কল করুন',
+    directions: 'মানচিত্র খুলুন',
+    sources: 'তথ্যসূত্র',
+    checked: 'তথ্যসূত্র দেখার তারিখ',
+    registry: 'স্বাস্থ্য অধিদপ্তরের প্রতিষ্ঠান রেজিস্ট্রি',
+    service: 'জলাতঙ্ক সেবার তথ্যসূত্র',
+    offline: 'ইন্টারনেট সংযোগ নেই। সংরক্ষিত নির্দেশনা ও কেন্দ্রের তথ্য দেখা যাবে। মানচিত্র ও ভয়েসের জন্য ইন্টারনেট প্রয়োজন।',
+    local: 'দূরত্ব হিসাব করতে আপনার অবস্থান এই ডিভাইসেই ব্যবহৃত হয়। মানচিত্র বাইরের একটি সেবায় খুলবে।',
+    guidance: 'বিশ্ব স্বাস্থ্য সংস্থার জলাতঙ্ক নির্দেশনা',
+    hotline: 'স্বাস্থ্য বাতায়ন',
+  },
+};
+
+function kmBetween(a: {lat: number; lng: number}, b: {lat: number; lng: number}) {
+  const rad = Math.PI / 180;
+  const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+const button = 'inline-flex min-h-11 items-center rounded-lg border border-teal-800 px-4 py-2 font-semibold text-teal-900 hover:bg-teal-50';
+const primary = 'inline-flex min-h-11 items-center rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white hover:bg-teal-900';
+
 export default function App() {
-  const isOnline = useOnlineStatus();
-  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
-  const [returnScreen, setReturnScreen] = useState<ActiveScreen>('home');
-  const [showVoiceModal, setShowVoiceModal] = useState(false);
-  const [showOfflineModal, setShowOfflineModal] = useState(false);
-  const [srAnnouncement, setSrAnnouncement] = useState('');
-
-  const [offlineStatus, setOfflineStatus] = useState<OfflinePackStatus>(() =>
-    loadInitialOfflineStatus(),
-  );
-
-  const [customSnapshot, setCustomSnapshot] =
-    useState<DirectorySnapshot | null>(null);
-
-  const activeSnapshot =
-    customSnapshot ??
-    offlineStatus.activePack?.snapshot ??
-    createDemoSnapshot();
-
-  const activeContentPack =
-    offlineStatus.activePack?.reviewedContent ?? DEMO_REVIEWED_CONTENT;
-
+  const [language, setLanguage] = useState<Language>(() => {
+    try { return localStorage.getItem('biteready-language') === 'en' ? 'en' : 'bn'; }
+    catch { return 'bn'; }
+  });
+  const [screen, setScreen] = useState<Screen>('action');
+  const [position, setPosition] = useState<{lat: number; lng: number}>();
+  const [district, setDistrict] = useState('all');
+  const [quizAnswer, setQuizAnswer] = useState<'correct' | 'retry'>();
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const online = useOnlineStatus();
+  const t = copy[language];
   useEffect(() => {
-    try {
-      if (offlineStatus.hasActivePack && offlineStatus.activePack) {
-        window.localStorage.setItem(
-          OFFLINE_PACK_STORAGE_KEY,
-          JSON.stringify({
-            activePack: offlineStatus.activePack,
-            savedAtIso: offlineStatus.savedAtIso,
-          }),
-        );
-      } else {
-        window.localStorage.removeItem(OFFLINE_PACK_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage quota errors gracefully
-    }
-  }, [offlineStatus]);
+    document.documentElement.lang = language;
+    document.title = `BiteReady — ${copy[language].heading}`;
+    try { localStorage.setItem('biteready-language', language); } catch { /* optional preference */ }
+  }, [language]);
 
-  const navigateTo = (screen: ActiveScreen, labelBn: string) => {
-    if (screen === 'print') {
-      setReturnScreen(activeScreen === 'print' ? 'home' : activeScreen);
-    }
-    setActiveScreen(screen);
-    setSrAnnouncement(`${labelBn} স্ক্রিন খোলা হয়েছে`);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  function openScreen(next: Screen) {
+    setScreen(next);
+    heading.current?.focus();
+  }
 
-  const handleVoiceConfirm = (intent: Exclude<VoiceIntent, 'UNKNOWN'>) => {
-    setShowVoiceModal(false);
-    if (intent === 'OPEN_BITE_CARD') {
-      navigateTo('action', 'তাৎক্ষণিক করণীয় কার্ড');
-    } else if (intent === 'FIND_CARE') {
-      navigateTo('care', 'চিকিৎসাকেন্দ্র তালিকা');
-    } else if (intent === 'OPEN_PRACTICE') {
-      navigateTo('practice', 'প্রতিরোধ ও অনুশীলন');
-    }
-  };
+  function locate() {
+    setLocationError(false);
+    if (!navigator.geolocation) { setLocationError(true); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      setPosition({lat: coords.latitude, lng: coords.longitude});
+      setLocating(false);
+    }, () => {
+      setLocationError(true);
+      setLocating(false);
+    }, {timeout: 8000, maximumAge: 60000});
+  }
+
+  const results = facilities.filter(facility => district === 'all' || facility.district === district).map(facility => ({
+    facility,
+    distance: position ? kmBetween(position, facility) : undefined,
+  })).sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Screen-reader live announcements */}
-      <div className="sr-only" aria-live="polite" role="status">
-        {srAnnouncement}
-      </div>
-
-      {/* Top Bar Contract: 3 clean zones (wordmark, single-line nav links, 1 primary action). Static on mobile to keep fixed chrome <= 15%. */}
-      <header className="no-print md:sticky md:top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-5xl mx-auto h-full px-4 flex items-center justify-between gap-4 sm:gap-8">
-          <button
-            type="button"
-            onClick={() => navigateTo('home', 'হোম')}
-            className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
-          >
-            BiteReady
-          </button>
-
-          <nav
-            aria-label="প্রধান নেভিগেশন"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700"
-          >
-            <button
-              type="button"
-              onClick={() => navigateTo('home', 'হোম')}
-              className={`min-h-[44px] whitespace-nowrap shrink-0 hover:text-slate-950 transition-colors ${
-                activeScreen === 'home' ? 'text-teal-800 font-bold' : ''
-              }`}
-            >
-              হোম
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('care', 'চিকিৎসাকেন্দ্র')}
-              className={`min-h-[44px] whitespace-nowrap shrink-0 hover:text-slate-950 transition-colors ${
-                activeScreen === 'care' ? 'text-teal-800 font-bold' : ''
-              }`}
-            >
-              চিকিৎসাকেন্দ্র
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('practice', 'অনুশীলন')}
-              className={`min-h-[44px] whitespace-nowrap shrink-0 hover:text-slate-950 transition-colors ${
-                activeScreen === 'practice' ? 'text-teal-800 font-bold' : ''
-              }`}
-            >
-              অনুশীলন
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowOfflineModal(true)}
-              className="min-h-[44px] whitespace-nowrap shrink-0 hover:text-slate-950 transition-colors"
-            >
-              অফলাইন প্যাক
-            </button>
+    <>
+      <header className="no-print border-b bg-white">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <button className="min-h-11 text-xl font-bold text-teal-900" onClick={() => openScreen('action')}>BiteReady</button>
+          <nav aria-label={language === 'en' ? 'Main navigation' : 'প্রধান নেভিগেশন'} className="order-3 flex w-full flex-wrap gap-2 sm:order-none sm:w-auto">
+            {(Object.keys(t.nav) as Screen[]).map(next => (
+              <button key={next} className={next === screen ? primary : button} aria-current={next === screen ? 'page' : undefined} onClick={() => openScreen(next)}>{t.nav[next]}</button>
+            ))}
           </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateTo('action', 'তাৎক্ষণিক করণীয় কার্ড')}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors"
-            >
-              জরুরি কার্ড
-            </button>
+          <div className="flex gap-2">
+            <button className={button + ' aria-pressed:bg-teal-100'} lang="bn" aria-pressed={language === 'bn'} onClick={() => setLanguage('bn')}>বাংলা</button>
+            <button className={button + ' aria-pressed:bg-teal-100'} lang="en" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>English</button>
           </div>
         </div>
       </header>
-
-      {/* Offline Connectivity Banner */}
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="offline-banner"
-          className="no-print bg-amber-100 border-b border-amber-300 text-amber-950 px-4 py-2 text-xs sm:text-sm"
-        >
-          <div className="max-w-5xl mx-auto flex items-center gap-2">
-            <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              অফলাইন মোড সক্রিয় — সংরক্ষিত করণীয় কার্ড ও স্ন্যাপশট থেকে তথ্য দেখানো হচ্ছে।
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-24 md:pb-10">
-        {activeScreen === 'home' && (
-          <HomeView
-            snapshot={activeSnapshot}
-            contentPack={activeContentPack}
-            offlineStatus={offlineStatus}
-            onOpenActionCard={() =>
-              navigateTo('action', 'তাৎক্ষণিক করণীয় কার্ড')
-            }
-            onOpenCareFinder={() => navigateTo('care', 'চিকিৎসাকেন্দ্র')}
-            onOpenPractice={() => navigateTo('practice', 'অনুশীলন')}
-            onOpenVoice={() => setShowVoiceModal(true)}
-            onOpenOfflineModal={() => setShowOfflineModal(true)}
-            onOpenPrintView={() => navigateTo('print', 'প্রিন্ট ও শেয়ার')}
-            onOpenDirectoryAdmin={() =>
-              navigateTo('admin', 'CSV আমদানি ও প্রকাশ যাচাই')
-            }
-          />
+      <main className="mx-auto max-w-4xl space-y-5 px-5 py-8">
+        {!online && <p role="status" className="rounded-lg bg-amber-100 p-3">{t.offline}</p>}
+        <a className="block rounded-lg bg-red-50 p-3 font-semibold text-red-900" href="tel:999">{t.emergency}</a>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold">{screen === 'action' ? t.heading : t.nav[screen]}</h1>
+        {screen === 'action' && (
+          <section className="space-y-4 rounded-xl border bg-white p-5">
+            <p className="text-xl font-bold text-teal-900">{t.wash}</p>
+            <p>{t.care}</p>
+            <p>{t.ask}</p>
+            <div className="no-print flex flex-wrap gap-3">
+              <button className={primary} onClick={() => openScreen('care')}>{t.nav.care}</button>
+              <button className={button} onClick={() => window.print()}>{t.print}</button>
+            </div>
+          </section>
         )}
-
-        {activeScreen === 'action' && (
-          <ActionCardView
-            contentPack={activeContentPack}
-            snapshot={activeSnapshot}
-            onBackHome={() => navigateTo('home', 'হোম')}
-            onOpenCareFinder={() => navigateTo('care', 'চিকিৎসাকেন্দ্র')}
-            onOpenPrintView={() => navigateTo('print', 'প্রিন্ট ও শেয়ার')}
-          />
+        {screen === 'care' && (
+          <>
+            <p>{t.coverage}</p>
+            <label className="mr-3 inline-flex items-center gap-2 font-semibold">
+              {t.area}
+              <select className="min-h-11 rounded-lg border bg-white px-2" value={district} onChange={event => setDistrict(event.target.value)}>
+                <option value="all">{t.all}</option>
+                <option value="dhaka">{t.dhaka}</option>
+                <option value="chattogram">{t.chattogram}</option>
+              </select>
+            </label>
+            <button className={button} onClick={locate} disabled={locating}>{locating ? t.locating : t.locate}</button>
+            <p className="text-sm text-slate-700">{t.local}</p>
+            {locationError && <p role="status">{t.locationError}</p>}
+            {results.map(({facility, distance}) => (
+              <article key={facility.identitySource} className="space-y-3 rounded-xl border bg-white p-5">
+                <h2 className="text-xl font-bold">{facility.name[language]}</h2>
+                <p>{facility.address[language]}</p>
+                <p>{facility.service[language]}</p>
+                {distance !== undefined && <p>{new Intl.NumberFormat(language, {style: 'unit', unit: 'kilometer', maximumFractionDigits: 1}).format(distance)} · {t.distance}</p>}
+                <p className="rounded-lg bg-amber-50 p-3">{t.availability}</p>
+                <div className="flex flex-wrap gap-3">
+                  <a className={primary} href={`tel:${facility.phone}`}>{t.call}</a>
+                  {online && <a className={button} href={`https://www.google.com/maps/search/?api=1&query=${facility.lat}%2C${facility.lng}`} target="_blank" rel="noreferrer">{t.directions}</a>}
+                </div>
+                <details>
+                  <summary className="cursor-pointer font-semibold">{t.sources}</summary>
+                  <ul className="mt-2 space-y-1">
+                    <li><a className="underline" href={facility.identitySource}>{t.registry}</a></li>
+                    <li><a className="underline" href={facility.serviceSource}>{t.service}</a></li>
+                  </ul>
+                  <p>{t.checked} · <time dateTime={facility.sourcesCheckedOn}>{new Date(facility.sourcesCheckedOn).toLocaleDateString(language, {timeZone: 'UTC'})}</time></p>
+                </details>
+              </article>
+            ))}
+          </>
         )}
-
-        {activeScreen === 'care' && (
-          <CareFinderView
-            snapshot={activeSnapshot}
-            onOpenActionCard={() =>
-              navigateTo('action', 'তাৎক্ষণিক করণীয় কার্ড')
-            }
-          />
+        {screen === 'prevention' && (
+          <section className="space-y-4 rounded-xl border bg-white p-5">
+            <p>{t.prevention}</p>
+            <fieldset className="space-y-2">
+              <legend className="font-bold">{t.quiz}</legend>
+              <div className="flex flex-wrap gap-2">
+                <button className={button} aria-pressed={quizAnswer === 'retry'} onClick={() => setQuizAnswer('retry')}>{t.wait}</button>
+                <button className={button} aria-pressed={quizAnswer === 'correct'} onClick={() => setQuizAnswer('correct')}>{t.seek}</button>
+              </div>
+              {quizAnswer && <p role="status">{t[quizAnswer]}</p>}
+            </fieldset>
+          </section>
         )}
-
-        {activeScreen === 'practice' && (
-          <PracticeView
-            contentPack={activeContentPack}
-            onBackHome={() => navigateTo('home', 'হোম')}
-            onOpenActionCard={() =>
-              navigateTo('action', 'তাৎক্ষণিক করণীয় কার্ড')
-            }
-            onOpenCareFinder={() => navigateTo('care', 'চিকিৎসাকেন্দ্র')}
-          />
-        )}
-
-        {activeScreen === 'print' && (
-          <PrintShareView
-            contentPack={activeContentPack}
-            snapshot={activeSnapshot}
-            onBack={() => navigateTo(returnScreen, 'আগের স্ক্রিন')}
-          />
-        )}
-
-        {activeScreen === 'admin' && (
-          <DirectoryAdminView
-            activeSnapshot={activeSnapshot}
-            contentPack={activeContentPack}
-            onPublishPrivateSnapshot={(snap) => {
-              setCustomSnapshot(snap);
-              setSrAnnouncement('নতুন পাবলিক স্ন্যাপশট তৈরি হয়েছে');
-            }}
-            onResetToDemo={() => {
-              setCustomSnapshot(null);
-              setSrAnnouncement('ডেমো ডিরেক্টরি পুনরায় চালু হয়েছে');
-            }}
-            onBackHome={() => navigateTo('home', 'হোম')}
-          />
-        )}
+        <div className="no-print"><VoiceNavigation language={language} online={online} onOpen={openScreen} /></div>
+        <footer className="flex flex-wrap gap-4 border-t pt-4 text-sm">
+          <a className="underline" href="tel:16263">{t.hotline} · 16263</a>
+          <a className="underline" href="https://www.who.int/news-room/fact-sheets/detail/rabies/">{t.guidance}</a>
+        </footer>
       </main>
-
-      {/* Mobile Bottom Thumb-Zone Navigation (Height 56px <= 15% cap, >= 44px hit targets) */}
-      <nav
-        aria-label="মোবাইল নিচের নেভিগেশন"
-        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 items-center"
-      >
-        <button
-          type="button"
-          onClick={() => navigateTo('home', 'হোম')}
-          aria-current={activeScreen === 'home' ? 'page' : undefined}
-          className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            activeScreen === 'home' ? 'text-teal-800' : 'text-slate-600'
-          }`}
-        >
-          <Home className="w-5 h-5" aria-hidden="true" />
-          <span>হোম</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateTo('action', 'করণীয় কার্ড')}
-          aria-current={activeScreen === 'action' ? 'page' : undefined}
-          className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            activeScreen === 'action' ? 'text-red-700' : 'text-slate-600'
-          }`}
-        >
-          <AlertCircle className="w-5 h-5" aria-hidden="true" />
-          <span>করণীয়</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateTo('care', 'চিকিৎসাকেন্দ্র')}
-          aria-current={activeScreen === 'care' ? 'page' : undefined}
-          className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            activeScreen === 'care' ? 'text-teal-800' : 'text-slate-600'
-          }`}
-        >
-          <MapPin className="w-5 h-5" aria-hidden="true" />
-          <span>কেন্দ্র</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateTo('practice', 'অনুশীলন')}
-          aria-current={activeScreen === 'practice' ? 'page' : undefined}
-          className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            activeScreen === 'practice' ? 'text-teal-800' : 'text-slate-600'
-          }`}
-        >
-          <BookOpenCheck className="w-5 h-5" aria-hidden="true" />
-          <span>অনুশীলন</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowVoiceModal(true)}
-          className="h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-600"
-        >
-          <Mic className="w-5 h-5" aria-hidden="true" />
-          <span>ভয়েস</span>
-        </button>
-      </nav>
-
-      {/* Modals */}
-      {showVoiceModal && (
-        <VoiceModal
-          onConfirmScreen={handleVoiceConfirm}
-          onClose={() => setShowVoiceModal(false)}
-        />
-      )}
-
-      {showOfflineModal && (
-        <OfflinePackModal
-          status={offlineStatus}
-          onUpdateStatus={setOfflineStatus}
-          onClose={() => setShowOfflineModal(false)}
-        />
-      )}
-
-      {/* Subtle Desktop Footer */}
-      <footer className="no-print hidden md:block border-t border-slate-200 bg-white py-4 px-6 text-xs text-slate-600">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <span>
-            BiteReady · Theme 016 Promotion · তথ্যের তারিখ: {activeContentPack.contentDate}
-          </span>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setShowOfflineModal(true)}
-              className="hover:text-slate-900 inline-flex items-center gap-1"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>অফলাইন প্যাক</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('print', 'প্রিন্ট ও শেয়ার')}
-              className="hover:text-slate-900"
-            >
-              প্রিন্ট / শেয়ার
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('admin', 'CSV ও প্রকাশ যাচাই')}
-              className="hover:text-slate-900"
-            >
-              CSV ও প্রকাশ যাচাই
-            </button>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </>
   );
 }

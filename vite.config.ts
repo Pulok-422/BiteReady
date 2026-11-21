@@ -18,15 +18,13 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'audio/bite-action-bn.wav',
-          'snapshot/demo-dhaka-v1.json',
         ],
         manifest: {
           id: '/',
           name: 'BiteReady',
           short_name: 'BiteReady',
           description:
-            'কুকুর কামড়ালে বা আঁচড় দিলে কী করবেন, কোথায় যাবেন — ঢাকা জরুরি প্রস্তুতি ও চিকিৎসাকেন্দ্র নির্দেশিকা।',
+            'কুকুর কামড়ালে বা আঁচড় দিলে কী করবেন, কোথায় যাবেন — বাংলা ও ইংরেজিতে করণীয় এবং চিকিৎসাকেন্দ্রের তথ্য।',
           theme_color: '#0F766E',
           background_color: '#F8FAFC',
           display: 'standalone',

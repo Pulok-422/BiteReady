@@ -52,7 +52,7 @@ function getClientIp(req: Request): string {
 
 function isGeminiConfigured(): boolean {
   const key = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(key && key !== 'MY_GEMINI_API_KEY');
+  return Boolean(key && key !== 'MY_GEMINI_API_KEY' && process.env.GEMINI_VOICE_MODEL?.trim());
 }
 
 function normalizeMimeType(rawMime: unknown): string | null {
@@ -97,7 +97,7 @@ async function createApp() {
       res.status(503).json({
         intent: 'UNKNOWN',
         unavailable: true,
-        errorBn: 'ভয়েস নেভিগেশন API কনফিগার করা নেই। আপনি নিচের বাটন বা ডেমো ভয়েস সিমুলেশন ব্যবহার করতে পারেন।',
+        errorBn: 'ভয়েস নেভিগেশন API কনফিগার করা নেই। আপনি নিচের বাটন ব্যবহার করতে পারেন।',
       });
       return;
     }
@@ -161,7 +161,7 @@ async function createApp() {
       return;
     }
 
-    const modelName = process.env.GEMINI_VOICE_MODEL?.trim() || 'gemini-4-hydrogen';
+    const modelName = process.env.GEMINI_VOICE_MODEL!.trim();
 
     try {
       const ai = new GoogleGenAI({
@@ -174,7 +174,7 @@ async function createApp() {
       });
 
       const systemInstruction = [
-        'You are a strict UI screen router for BiteReady, a Bangla dog-bite and dog-scratch preparedness app in Bangladesh.',
+        'You are a strict UI screen router for BiteReady, a bilingual Bangla and English dog-bite and dog-scratch preparedness app in Bangladesh.',
         'Listen to the short Bangla/English audio clip and classify ONLY which screen the user wants to open.',
         'Allowed intents:',
         '- OPEN_BITE_CARD: User mentions a dog bite, dog scratch ("আঁচড়", "কামড়", "কামড়ায়নি আঁচড় দিয়েছে"), wound washing, or what to do immediately.',

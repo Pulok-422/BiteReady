@@ -4,7 +4,7 @@ import {
   importFacilitiesFromCsv,
   importServicesFromCsv,
   inspectCsvHeaders,
-} from './csvImport';
+} from './csvImport.ts';
 
 test('inspectCsvHeaders detects headers without mutating or inferring services', () => {
   const csv = [

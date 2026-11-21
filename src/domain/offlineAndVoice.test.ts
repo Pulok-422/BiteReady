@@ -4,17 +4,17 @@ import {
   classifyMockVoiceUtterance,
   getVoiceProposalInfo,
   validateVoiceIntent,
-} from './voiceIntent';
+} from './voiceIntent.ts';
 import {
   applyPackRefreshResult,
   validateOfflinePackCandidate,
-} from './offlinePack';
+} from './offlinePack.ts';
 import {
   createDemoSnapshot,
   DEMO_REFERENCE_DATE,
   DEMO_REVIEWED_CONTENT,
-} from './demoData';
-import type { OfflinePackPayload, OfflinePackStatus } from './types';
+} from './testFixtures.ts';
+import type { OfflinePackPayload, OfflinePackStatus } from './types.ts';
 
 test('validateVoiceIntent restricts outputs strictly to the 4 allowed enum values', () => {
   assert.equal(validateVoiceIntent('OPEN_BITE_CARD'), 'OPEN_BITE_CARD');

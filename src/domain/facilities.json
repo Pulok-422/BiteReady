@@ -1,0 +1,65 @@
+[
+  {
+    "name": {
+      "en": "Dhaka Infectious Disease Hospital",
+      "bn": "ঢাকা সংক্রামক ব্যাধি হাসপাতাল"
+    },
+    "address": {
+      "en": "Mohakhali, Banani, Dhaka 1212",
+      "bn": "মহাখালী, বনানী, ঢাকা ১২১২"
+    },
+    "service": {
+      "en": "National Rabies Prevention and Control Centre",
+      "bn": "জাতীয় জলাতঙ্ক প্রতিরোধ ও নিয়ন্ত্রণ কেন্দ্র"
+    },
+    "lat": 23.77858056175,
+    "lng": 90.406222806558,
+    "phone": "+8801711366227",
+    "identitySource": "https://hris.mohfw.gov.bd/public/facility-registry/facilities/66/profile?tab=detailed-information",
+    "serviceSource": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dghs/2026/1/3aff1c70-41ba-41c6-a913-a6875b2ecde5.pdf",
+    "sourcesCheckedOn": "2026-11-21",
+    "district": "dhaka"
+  },
+  {
+    "name": {
+      "en": "Bangladesh Institute of Tropical and Infectious Disease (BITID)",
+      "bn": "বাংলাদেশ ইনস্টিটিউট অব ট্রপিক্যাল এন্ড ইনফেকশাস ডিজিজেস (বিআইটিআইডি)"
+    },
+    "address": {
+      "en": "Salimpur, Fouzderhat, Sitakunda, Chattogram",
+      "bn": "সলিমপুর, ফৌজদারহাট, সীতাকুণ্ড, চট্টগ্রাম"
+    },
+    "service": {
+      "en": "Rabies referral centre and vaccination service documented",
+      "bn": "জলাতঙ্কের রেফারেল কেন্দ্র ও টিকাদান সেবা নথিভুক্ত"
+    },
+    "lat": 22.392,
+    "lng": 91.758,
+    "phone": "+8802333398016",
+    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/2245/profile?tab=detailed-information",
+    "serviceSource": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11321326/",
+    "sourcesCheckedOn": "2026-11-21",
+    "district": "chattogram"
+  },
+  {
+    "name": {
+      "en": "Chattogram 250 Bed General Hospital",
+      "bn": "চট্টগ্রাম ২৫০ শয্যা বিশিষ্ট জেনারেল হাসপাতাল"
+    },
+    "address": {
+      "en": "Anderkilla, Kotwali, Chattogram",
+      "bn": "আন্দরকিল্লা, কোতোয়ালি, চট্টগ্রাম"
+    },
+    "service": {
+      "en": "Rabies vaccination programme documented",
+      "bn": "জলাতঙ্কের টিকাদান কর্মসূচি নথিভুক্ত"
+    },
+    "lat": 22.330391,
+    "lng": 91.82518,
+    "phone": "+8801716141834",
+    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/748/profile?tab=detailed-information",
+    "serviceSource": "https://online-d11.thedailystar.net/health/disease/disease-control/news/ctg-faces-rabies-vaccine-shortage-4044011",
+    "sourcesCheckedOn": "2026-11-21",
+    "district": "chattogram"
+  }
+]
