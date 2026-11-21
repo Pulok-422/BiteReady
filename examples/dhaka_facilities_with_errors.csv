@@ -1,0 +1,4 @@
+id,dghs_code,localized_name,locality,address,lat,lng,public_phone,identity_source,internal_notes
+dhaka-err-01,001105,কেন্দ্র ক (বৈধ সারি),শাহবাগ ও নিউমার্কেট,সড়ক-১, ঢাকা,23.738,90.395,01000-000011,DGHS Registry,OK
+dhaka-err-01,001106,ডুপ্লিকেট আইডি কেন্দ্র,মিরপুর,সড়ক-২, ঢাকা,23.806,90.368,01000-000012,DGHS Registry,Duplicate ID test
+dhaka-err-03,001107,অবৈধ স্থানাঙ্ক ও সূত্রহীন কেন্দ্র,উত্তরা,সেক্টর-৭, ঢাকা,120.5,not-a-lng,01000-000013,,Bad coords + missing source

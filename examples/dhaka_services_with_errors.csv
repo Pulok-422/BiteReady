@@ -1,0 +1,4 @@
+id,facility_id,service_type,evidence_source,verification_date,review_due_date,documented_hours,stock_status,stock_updated_at,stock_expires_at,stock_source
+srv-err-01,dhaka-err-01,VACCINE,DGHS Log #1,2026-11-15,2027-02-15,8am-2pm,,,,
+srv-err-02,dhaka-err-01,VACCINE,DGHS Log #2,2026-11-16,2027-02-16,8am-2pm,,,,
+srv-err-03,dhaka-err-01,ASSESSMENT,,2026-11-20,2026-10-01,24h,IN_STOCK,2026-11-20,2026-11-15,

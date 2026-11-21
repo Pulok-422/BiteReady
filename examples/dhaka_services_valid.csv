@@ -1,0 +1,4 @@
+id,facility_id,service_type,evidence_source,verification_date,review_due_date,documented_hours,stock_status,stock_updated_at,stock_expires_at,stock_source
+srv-cand-01,dhaka-cand-01,ASSESSMENT,DGHS Verification Form #201,2026-11-15,2027-02-15,২৪ ঘণ্টা জরুরি বিভাগ,,,,
+srv-cand-02,dhaka-cand-01,VACCINE,DGHS Verification Form #202,2026-11-15,2027-02-15,সকাল ৮টা – দুপুর ২টা,IN_STOCK,2026-11-20,2026-11-27,Facility Pharmacy Register
+srv-cand-03,dhaka-cand-02,IMMUNOGLOBULIN,DGHS Verification Form #203,2026-11-16,2027-02-16,সকাল ৯টা – বিকাল ৩টা,LOW_STOCK,2026-11-20,2026-11-25,Cold Chain Log

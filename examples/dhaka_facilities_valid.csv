@@ -1,0 +1,4 @@
+id,dghs_code,localized_name,locality,address,lat,lng,public_phone,identity_source,hospital_type,internal_notes
+dhaka-cand-01,001105,ঢাকা মেডিকেল কলেজ হাসপাতাল (পরিচয় নমুনা),শাহবাগ ও নিউমার্কেট,সেক্রেটারিয়েট রোড, শাহবাগ, ঢাকা-১০০০,23.7258,90.3976,01000-001105,DGHS Facility Registry CSV Candidate,Medical College Hospital,Internal review note: verify OPD hours before approval
+dhaka-cand-02,001208,সংক্রামক ব্যাধি হাসপাতাল (পরিচয় নমুনা),মহাখালী ও বনানী,টিবি গেট, মহাখালী, ঢাকা-১২১২,23.7785,90.4059,01000-001208,DGHS Facility Registry CSV Candidate,Specialized Hospital,Internal review note: confirm RIG cold-chain log
+dhaka-cand-03,002304,কুর্মিটোলা জেনারেল হাসপাতাল (পরিচয় নমুনা),উত্তরা,নতুন বিমানবন্দর সড়ক, ঢাকা ক্যান্টনমেন্ট, ঢাকা-১২০৬,23.8186,90.4094,01000-002304,DGHS Facility Registry CSV Candidate,General Hospital,Internal review note: check weekend vaccine counter
