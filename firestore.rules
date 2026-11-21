@@ -1,0 +1,309 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'hasibulahmedpulok@gmail.com';
+    }
+
+    function hasRoleDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid));
+    }
+
+    function staffRole() {
+      return get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasRoleDoc() && staffRole() == 'admin');
+    }
+
+    function isPublisher() {
+      return isAdmin() || (hasRoleDoc() && staffRole() == 'publisher');
+    }
+
+    function isStaff() {
+      return isPublisher() || (hasRoleDoc() && staffRole() == 'editor');
+    }
+
+    function isValidBilingualText(m, maxLen, allowEmpty) {
+      return m is map
+        && m.keys().hasAll(['bn', 'en'])
+        && m.keys().hasOnly(['bn', 'en'])
+        && m.bn is string && m.bn.size() <= maxLen
+        && m.en is string && m.en.size() <= maxLen
+        && (allowEmpty || (m.bn.size() >= 1 && m.en.size() >= 1));
+    }
+
+    function isValidCapabilityClaim(c, requireEvidenceForDocumented) {
+      return c is map
+        && c.keys().hasAll(['status', 'evidenceSource', 'reviewer', 'verifiedAt', 'reviewDueDate', 'notes'])
+        && c.keys().hasOnly(['status', 'evidenceSource', 'reviewer', 'verifiedAt', 'reviewDueDate', 'notes'])
+        && c.status in ['DOCUMENTED', 'NOT_PROVIDED', 'UNKNOWN']
+        && c.evidenceSource is string && c.evidenceSource.size() <= 512
+        && c.reviewer is string && c.reviewer.size() <= 128
+        && c.verifiedAt is string && c.verifiedAt.size() <= 32
+        && c.reviewDueDate is string && c.reviewDueDate.size() <= 32
+        && c.notes is string && c.notes.size() <= 400
+        && (!requireEvidenceForDocumented || c.status != 'DOCUMENTED' || (
+          c.evidenceSource.size() >= 3 &&
+          c.reviewer.size() >= 2 &&
+          c.verifiedAt.size() >= 8 &&
+          c.reviewDueDate.size() >= 8
+        ));
+    }
+
+    function isValidCapabilitiesMap(caps, requirePublished) {
+      return caps is map
+        && caps.keys().hasAll(['assessment', 'vaccination', 'rig'])
+        && caps.keys().hasOnly(['assessment', 'vaccination', 'rig'])
+        && isValidCapabilityClaim(caps.assessment, requirePublished)
+        && isValidCapabilityClaim(caps.vaccination, requirePublished)
+        && isValidCapabilityClaim(caps.rig, requirePublished);
+    }
+
+    function isValidServiceAvailabilityItem(item) {
+      return item is map
+        && item.keys().hasAll(['status', 'source', 'checkedAt', 'expiresAt', 'hoursText'])
+        && item.keys().hasOnly(['status', 'source', 'checkedAt', 'expiresAt', 'hoursText'])
+        && item.status in ['AVAILABLE', 'LIMITED', 'UNAVAILABLE', 'UNKNOWN']
+        && item.source is string && item.source.size() <= 400
+        && item.checkedAt is string && item.checkedAt.size() <= 32
+        && item.expiresAt is string && item.expiresAt.size() <= 32
+        && item.hoursText is string && item.hoursText.size() <= 120;
+    }
+
+    function isValidAvailabilityMap(avail) {
+      return avail is map
+        && avail.keys().hasAll(['assessment', 'vaccination', 'rig'])
+        && avail.keys().hasOnly(['assessment', 'vaccination', 'rig'])
+        && isValidServiceAvailabilityItem(avail.assessment)
+        && isValidServiceAvailabilityItem(avail.vaccination)
+        && isValidServiceAvailabilityItem(avail.rig);
+    }
+
+    function isValidArrivalDetails(arr) {
+      return arr is map
+        && arr.keys().hasAll([
+          'entranceLat', 'entranceLng', 'entranceSource', 'entranceCheckedAt',
+          'clinicCounterName', 'landmark', 'afterHoursInstructions'
+        ])
+        && arr.keys().hasOnly([
+          'entranceLat', 'entranceLng', 'entranceSource', 'entranceCheckedAt',
+          'clinicCounterName', 'landmark', 'afterHoursInstructions'
+        ])
+        && (arr.entranceLat == null || (arr.entranceLat is number && arr.entranceLat >= -90 && arr.entranceLat <= 90))
+        && (arr.entranceLng == null || (arr.entranceLng is number && arr.entranceLng >= -180 && arr.entranceLng <= 180))
+        && arr.entranceSource is string && arr.entranceSource.size() <= 400
+        && arr.entranceCheckedAt is string && arr.entranceCheckedAt.size() <= 32
+        && arr.clinicCounterName is string && arr.clinicCounterName.size() <= 200
+        && arr.landmark is string && arr.landmark.size() <= 200
+        && arr.afterHoursInstructions is string && arr.afterHoursInstructions.size() <= 300;
+    }
+
+    function isValidFacilityRecord(data, requirePublished) {
+      return data.keys().hasAll([
+          'id', 'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
+          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
+          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
+          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
+          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
+          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
+          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail',
+          'publishedAt', 'publishedByEmail'
+        ])
+        && isValidId(data.id)
+        && data.dghsCode is string && data.dghsCode.size() >= 1 && data.dghsCode.size() <= 32
+        && isValidBilingualText(data.name, 200, false)
+        && isValidBilingualText(data.locality, 200, true)
+        && isValidBilingualText(data.address, 300, false)
+        && data.district is string && data.district.size() >= 2 && data.district.size() <= 64
+        && data.upazila is string && data.upazila.size() <= 64
+        && data.generalLat is number && data.generalLat >= -90 && data.generalLat <= 90
+        && data.generalLng is number && data.generalLng >= -180 && data.generalLng <= 180
+        && data.publicPhone is string && data.publicPhone.size() >= 3 && data.publicPhone.size() <= 32
+        && data.clinicPhone is string && data.clinicPhone.size() <= 32
+        && data.registryUrl is string && data.registryUrl.size() >= 8 && data.registryUrl.size() <= 512
+        && isValidCapabilitiesMap(data.capabilities, requirePublished)
+        && isValidAvailabilityMap(data.availability)
+        && isValidArrivalDetails(data.arrivalDetails)
+        && data.version is number && data.version >= 1
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByEmail is string && data.updatedByEmail.size() >= 5 && data.updatedByEmail.size() <= 256
+        && data.updatedAt == request.time
+        && (!requirePublished || (
+          data.publicationState == 'PUBLISHED' &&
+          data.publishedAt == request.time &&
+          data.publishedByEmail is string &&
+          data.publishedByEmail.size() >= 5 &&
+          data.publishedByEmail.size() <= 256
+        ))
+        && (requirePublished || (
+          data.publicationState in ['DRAFT', 'IN_REVIEW', 'PUBLISHED'] &&
+          (!('publishedAt' in data) || data.publishedAt == request.time || data.publishedAt is timestamp) &&
+          (!('publishedByEmail' in data) || (data.publishedByEmail is string && data.publishedByEmail.size() <= 256))
+        ));
+    }
+
+    function isValidStaffRole(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'displayName', 'updatedAt', 'updatedByUid'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'displayName', 'updatedAt', 'updatedByUid'])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 256
+        && data.role in ['editor', 'publisher', 'admin']
+        && data.displayName is string && data.displayName.size() <= 128
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'facilityId', 'action', 'actorUid', 'actorEmail', 'actorRole', 'summary', 'timestamp'])
+        && data.keys().hasOnly(['id', 'facilityId', 'action', 'actorUid', 'actorEmail', 'actorRole', 'summary', 'timestamp'])
+        && isValidId(data.id)
+        && data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128
+        && data.action in ['SAVE_DRAFT', 'SUBMIT_REVIEW', 'PUBLISH', 'PUBLISH_FAILED', 'IMPORT_PREVIEW', 'ROLE_CHANGE', 'SEED']
+        && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() >= 5 && data.actorEmail.size() <= 256
+        && (
+          (data.actorRole == 'admin' && isAdmin()) ||
+          (data.actorRole == 'publisher' && isPublisher()) ||
+          (data.actorRole == 'editor' && isStaff())
+        )
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 600
+        && data.timestamp == request.time;
+    }
+
+    function isValidModerationReportCreate(data) {
+      return data.keys().hasAll(['id', 'facilityId', 'reason', 'note', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'facilityId', 'reason', 'note', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.facilityId)
+        && data.reason in ['CLOSED', 'REDIRECTED', 'UNREACHABLE_PHONE', 'INCORRECT_ENTRANCE', 'STOCK_MISMATCH', 'OTHER']
+        && data.note is string && data.note.size() <= 400
+        && data.status == 'OPEN'
+        && data.createdAt == request.time;
+    }
+
+    function isValidModerationReportUpdate(data) {
+      return data.keys().hasAll(['id', 'facilityId', 'reason', 'note', 'status', 'createdAt', 'resolutionNote', 'closedAt', 'closedByUid'])
+        && data.keys().hasOnly(['id', 'facilityId', 'reason', 'note', 'status', 'createdAt', 'resolutionNote', 'closedAt', 'closedByUid'])
+        && isValidId(data.id)
+        && isValidId(data.facilityId)
+        && data.reason in ['CLOSED', 'REDIRECTED', 'UNREACHABLE_PHONE', 'INCORRECT_ENTRANCE', 'STOCK_MISMATCH', 'OTHER']
+        && data.note is string && data.note.size() <= 400
+        && data.status in ['OPEN', 'VERIFIED_NO_CHANGE', 'CORRECTED', 'CLOSED']
+        && data.resolutionNote is string && data.resolutionNote.size() <= 400
+        && data.closedByUid == request.auth.uid
+        && data.closedAt == request.time;
+    }
+
+    // Connection test helper document (SDK health check)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Public directory: ONLY published facility documents are exposed
+    match /publicFacilities/{facilityId} {
+      allow get: if isValidId(facilityId) && existing().publicationState == 'PUBLISHED';
+      allow list: if existing().publicationState == 'PUBLISHED';
+      allow create: if isPublisher() && isValidId(facilityId) && incoming().id == facilityId && isValidFacilityRecord(incoming(), true);
+      allow update: if isPublisher()
+        && isValidId(facilityId)
+        && isValidFacilityRecord(incoming(), true)
+        && incoming().id == existing().id
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
+          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
+          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
+          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'publishedAt', 'publishedByEmail'
+        ]));
+      allow delete: if isAdmin() && isValidId(facilityId);
+    }
+
+    // Staff-only draft workspace
+    match /draftFacilities/{facilityId} {
+      allow get: if isStaff() && isValidId(facilityId);
+      allow list: if isStaff() && existing().publicationState in ['DRAFT', 'IN_REVIEW', 'PUBLISHED'];
+      allow create: if isStaff()
+        && isValidId(facilityId)
+        && incoming().id == facilityId
+        && isValidFacilityRecord(incoming(), false)
+        && (isPublisher() || incoming().publicationState != 'PUBLISHED');
+      allow update: if isStaff()
+        && isValidId(facilityId)
+        && isValidFacilityRecord(incoming(), false)
+        && incoming().id == existing().id
+        && (isPublisher() || incoming().publicationState != 'PUBLISHED')
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
+          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
+          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
+          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'publishedAt', 'publishedByEmail'
+        ]));
+      allow delete: if isAdmin() && isValidId(facilityId);
+    }
+
+    // Staff role assignments
+    match /staffRoles/{uid} {
+      allow get: if isValidId(uid) && ((isSignedIn() && request.auth.uid == uid) || isAdmin());
+      allow list: if isAdmin() && existing().role in ['editor', 'publisher', 'admin'];
+      allow create: if isValidId(uid)
+        && isValidStaffRole(incoming(), uid)
+        && (isAdmin() || (isBootstrappedAdmin() && request.auth.uid == uid && incoming().role == 'admin'));
+      allow update: if isAdmin() && isValidId(uid) && isValidStaffRole(incoming(), uid) && incoming().uid == existing().uid;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Immutable staff change history
+    match /auditLogs/{logId} {
+      allow get: if isStaff() && isValidId(logId);
+      allow list: if isStaff() && existing().action in ['SAVE_DRAFT', 'SUBMIT_REVIEW', 'PUBLISH', 'PUBLISH_FAILED', 'IMPORT_PREVIEW', 'ROLE_CHANGE', 'SEED'];
+      allow create: if isStaff() && isValidId(logId) && incoming().id == logId && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Protected referral feedback queue
+    match /moderationReports/{reportId} {
+      allow get: if isStaff() && isValidId(reportId);
+      allow list: if isStaff() && existing().status in ['OPEN', 'VERIFIED_NO_CHANGE', 'CORRECTED', 'CLOSED'];
+      allow create: if isValidId(reportId) && incoming().id == reportId && isValidModerationReportCreate(incoming());
+      allow update: if isStaff()
+        && isValidId(reportId)
+        && isValidModerationReportUpdate(incoming())
+        && (isAdmin() || existing().status == 'OPEN')
+        && incoming().id == existing().id
+        && incoming().facilityId == existing().facilityId
+        && incoming().reason == existing().reason
+        && incoming().note == existing().note
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'closedAt', 'closedByUid']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+  }
+}

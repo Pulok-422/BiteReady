@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "FacilityDirectoryRecord": {
+      "title": "FacilityDirectoryRecord",
+      "description": "Verified or draft facility record separating identity, documented capabilities, time-sensitive availability, and arrival details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dghsCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "name": { "type": "object", "description": "Bilingual bn/en facility names (max 200 chars each)" },
+        "locality": { "type": "object", "description": "Bilingual bn/en locality (max 200 chars each)" },
+        "address": { "type": "object", "description": "Bilingual bn/en address (max 300 chars each)" },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "upazila": { "type": "string", "maxLength": 64 },
+        "generalLat": { "type": "number" },
+        "generalLng": { "type": "number" },
+        "publicPhone": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "clinicPhone": { "type": "string", "maxLength": 32 },
+        "registryUrl": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "capabilities": { "type": "object", "description": "Separate assessment, vaccination, and rig claim objects with status, evidenceSource, reviewer, verifiedAt, reviewDueDate, notes" },
+        "availability": { "type": "object", "description": "Separate service-specific availability maps (assessment, vaccination, rig) with status, source, checkedAt, expiresAt, hoursText" },
+        "arrivalDetails": { "type": "object", "description": "Optional verified patient entrance coordinates separate from general facility pin, clinicCounterName, landmark, afterHoursInstructions" },
+        "publicationState": { "type": "string", "enum": ["DRAFT", "IN_REVIEW", "PUBLISHED"] },
+        "version": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "minLength": 5, "maxLength": 256 },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "publishedByEmail": { "type": "string", "maxLength": 256 }
+      },
+      "required": [
+        "id",
+        "dghsCode",
+        "name",
+        "locality",
+        "address",
+        "district",
+        "upazila",
+        "generalLat",
+        "generalLng",
+        "publicPhone",
+        "clinicPhone",
+        "registryUrl",
+        "capabilities",
+        "availability",
+        "arrivalDetails",
+        "publicationState",
+        "version",
+        "updatedAt",
+        "updatedByUid",
+        "updatedByEmail"
+      ]
+    },
+    "StaffRoleAssignment": {
+      "title": "StaffRoleAssignment",
+      "description": "Authorized staff role (editor, publisher, admin) keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 256 },
+        "role": { "type": "string", "enum": ["editor", "publisher", "admin"] },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 2, "maxLength": 128 }
+      },
+      "required": ["uid", "email", "role", "displayName", "updatedAt", "updatedByUid"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable staff change history and publication audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": {
+          "type": "string",
+          "enum": ["SAVE_DRAFT", "SUBMIT_REVIEW", "PUBLISH", "PUBLISH_FAILED", "IMPORT_PREVIEW", "ROLE_CHANGE", "SEED"]
+        },
+        "actorUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 5, "maxLength": 256 },
+        "actorRole": { "type": "string", "enum": ["editor", "publisher", "admin"] },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "facilityId", "action", "actorUid", "actorEmail", "actorRole", "summary", "timestamp"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "Structured public referral feedback sent to staff queue without patient PII or exact coordinates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "enum": ["CLOSED", "REDIRECTED", "UNREACHABLE_PHONE", "INCORRECT_ENTRANCE", "STOCK_MISMATCH", "OTHER"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["OPEN", "VERIFIED_NO_CHANGE", "CORRECTED", "CLOSED"] },
+        "resolutionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "closedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "facilityId", "reason", "note", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicFacilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/FacilityDirectoryRecord" },
+      "description": "Publicly readable published facility records only (publicationState === 'PUBLISHED')."
+    },
+    "/draftFacilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/FacilityDirectoryRecord" },
+      "description": "Staff-only draft and staging facility verification workspace."
+    },
+    "/staffRoles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffRoleAssignment" },
+      "description": "Staff RBAC assignments keyed by Firebase Auth UID."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only staff edit and publication audit history."
+    },
+    "/moderationReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Protected staff moderation queue for structured referral feedback."
+    }
+  }
+}

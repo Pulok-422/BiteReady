@@ -73,6 +73,18 @@ async function createApp() {
     res.json({ ok: true });
   });
 
+  app.get('/api/public-config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawMapsKey = (
+      process.env.VITE_GOOGLE_MAPS_API_KEY ||
+      process.env.GOOGLE_MAPS_API_KEY ||
+      ''
+    ).trim();
+    const mapsApiKey =
+      rawMapsKey && rawMapsKey !== 'MY_GOOGLE_MAPS_API_KEY' ? rawMapsKey : '';
+    res.json({ mapsApiKey });
+  });
+
   app.get('/api/voice-status', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({

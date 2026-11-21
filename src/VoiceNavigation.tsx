@@ -3,19 +3,19 @@ import type { Language, Screen } from './i18n/translations';
 
 const labels = {
   en: {
-    title: 'Voice navigation (optional)',
+    title: 'Speak to navigate (optional)',
     notice:
       'A short audio clip is sent to Google Gemini only to suggest a screen. Do not speak names or personal details.',
     record: 'Record voice command',
     stop: 'Stop recording',
     busy: 'Checking your command…',
-    error: 'Voice navigation could not understand the command. Use the buttons on screen.',
+    error: 'Voice navigation could not understand the command. Use the tabs above.',
     confirm: 'Open suggested screen',
     names: {
       action: 'What to do',
       care: 'Find care',
       followup: 'Next visit',
-      prevention: 'Prevention',
+      insights: 'Insights',
       staff: 'Staff portal',
     },
   },
@@ -26,13 +26,13 @@ const labels = {
     record: 'ভয়েস রেকর্ড করুন',
     stop: 'রেকর্ড বন্ধ করুন',
     busy: 'আপনার নির্দেশ বোঝার চেষ্টা চলছে…',
-    error: 'নির্দেশ বোঝা যায়নি। স্ক্রিনের বাটনগুলো ব্যবহার করুন।',
+    error: 'নির্দেশ বোঝা যায়নি। উপরের ট্যাবগুলো ব্যবহার করুন।',
     confirm: 'প্রস্তাবিত স্ক্রিন খুলুন',
     names: {
       action: 'করণীয়',
       care: 'চিকিৎসাকেন্দ্র',
       followup: 'পরবর্তী ভিজিট',
-      prevention: 'প্রতিরোধ',
+      insights: 'তথ্যচিত্র',
       staff: 'কর্মী পোর্টাল',
     },
   },
@@ -41,7 +41,7 @@ const labels = {
 function screenForIntent(intent: unknown): Screen | undefined {
   if (intent === 'OPEN_BITE_CARD') return 'action';
   if (intent === 'FIND_CARE') return 'care';
-  if (intent === 'OPEN_PRACTICE') return 'prevention';
+  if (intent === 'OPEN_PRACTICE') return 'insights';
   return undefined;
 }
 
@@ -133,10 +133,10 @@ export function VoiceNavigation({
   if (!configured && state === 'idle') return null;
 
   return (
-    <section className="rounded-xl border border-[#172724]/15 bg-white p-4 space-y-2">
-      <h2 className="text-base font-bold text-[#172724]">{t.title}</h2>
-      <p className="text-sm text-[#172724]/80">{t.notice}</p>
-      <div className="flex flex-wrap items-center gap-3 pt-1">
+    <section className="border-t border-[#172724]/12 pt-4 space-y-2">
+      <h2 className="text-sm font-bold text-[#172724]">{t.title}</h2>
+      <p className="text-xs text-[#172724]/75">{t.notice}</p>
+      <div className="flex flex-wrap items-center gap-3">
         {state === 'recording' ? (
           <button
             type="button"
@@ -148,7 +148,7 @@ export function VoiceNavigation({
         ) : (
           <button
             type="button"
-            className="min-h-11 rounded-lg border border-[#172724]/25 bg-[#F7F5EF] px-4 py-2 text-sm font-semibold text-[#172724] hover:bg-[#EFECE3] disabled:opacity-50"
+            className="min-h-11 rounded-lg border border-[#172724]/25 bg-white px-4 py-2 text-sm font-semibold text-[#172724] hover:bg-[#EFECE3] disabled:opacity-50"
             disabled={!configured || state === 'starting' || state === 'sending'}
             onClick={record}
           >
@@ -169,12 +169,12 @@ export function VoiceNavigation({
         )}
       </div>
       {state === 'sending' && (
-        <p role="status" className="text-sm text-[#172724]/80">
+        <p role="status" className="text-xs text-[#172724]/80">
           {t.busy}
         </p>
       )}
       {state === 'error' && (
-        <p role="status" className="text-sm text-[#92400E]">
+        <p role="status" className="text-xs text-[#92400E]">
           {t.error}
         </p>
       )}
