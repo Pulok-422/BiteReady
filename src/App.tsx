@@ -48,6 +48,10 @@ import {
 import { FacilityStreetMap } from './components/FacilityStreetMap';
 import { StaffPortal } from './components/StaffPortal';
 import { WashIllustration } from './components/WashIllustration';
+import { WashTimer } from './components/WashTimer';
+import { AnimalTriage } from './components/AnimalTriage';
+import { PEPCalculator } from './components/PEPCalculator';
+import { InsightsCharts } from './components/InsightsCharts';
 
 interface FollowUpDraft {
   facilityName: string;
@@ -55,7 +59,7 @@ interface FollowUpDraft {
   note: string;
 }
 
-type DistrictFilter = 'all' | 'dhaka' | 'chattogram';
+type DistrictFilter = 'all' | 'dhaka' | 'chattogram' | 'mymensingh' | 'rajshahi' | 'rangpur' | 'khulna' | 'barishal' | 'sylhet' | 'gaibandha';
 
 const FOLLOWUP_STORAGE_KEY = 'biteready-followup-v1';
 const VALID_SCREENS: readonly Screen[] = [
@@ -66,9 +70,7 @@ const VALID_SCREENS: readonly Screen[] = [
   'staff',
 ];
 const VALID_DISTRICTS: readonly DistrictFilter[] = [
-  'all',
-  'dhaka',
-  'chattogram',
+  'all', 'dhaka', 'chattogram', 'mymensingh', 'rajshahi', 'rangpur', 'khulna', 'barishal', 'sylhet', 'gaibandha',
 ];
 
 function readRouteFromUrl(): {
@@ -155,8 +157,7 @@ export default function App() {
     initialRoute.facilityId,
   );
   const [careViewMode, setCareViewMode] = useState<'list' | 'map'>('list');
-  const [insightsMode, setInsightsMode] = useState<'chart' | 'table'>('table');
-  const [quizAnswer, setQuizAnswer] = useState<'correct' | 'retry'>();
+  // insightsMode and quizAnswer removed — Insights now uses InsightsCharts component
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState(false);
 
@@ -645,6 +646,7 @@ export default function App() {
                   {t.step1Detail}
                 </p>
                 <WashIllustration language={language} />
+                <WashTimer language={language} />
 
                 <div className="no-print pt-1 flex flex-wrap items-center gap-3">
                   <button
@@ -687,6 +689,14 @@ export default function App() {
                   </div>
                 ))}
               </div>
+            </section>
+
+            {/* Animal triage wizard */}
+            <section className="space-y-2 border-t border-[#172724]/15 pt-4">
+              <h2 className="text-sm font-bold text-[#172724]">
+                {language === 'bn' ? 'ক্ষতের ধরন যাচাই করুন (ক্যাটাগরি নির্ণয়)' : 'Check wound category (WHO triage)'}
+              </h2>
+              <AnimalTriage language={language} onFindCare={() => openScreen('care')} />
             </section>
 
             {/* Quiet follow-up + calling strip */}
@@ -901,8 +911,14 @@ export default function App() {
                     }
                   >
                     <option value="all">{t.allDistricts}</option>
-                    <option value="dhaka">{t.dhakaOnly}</option>
-                    <option value="chattogram">{t.chattogramOnly}</option>
+                    <option value="dhaka">{language === 'bn' ? 'ঢাকা বিভাগ' : 'Dhaka division'}</option>
+                    <option value="chattogram">{language === 'bn' ? 'চট্টগ্রাম বিভাগ' : 'Chattogram division'}</option>
+                    <option value="mymensingh">{language === 'bn' ? 'ময়মনসিংহ বিভাগ' : 'Mymensingh division'}</option>
+                    <option value="rajshahi">{language === 'bn' ? 'রাজশাহী বিভাগ' : 'Rajshahi division'}</option>
+                    <option value="rangpur">{language === 'bn' ? 'রংপুর বিভাগ' : 'Rangpur division'}</option>
+                    <option value="khulna">{language === 'bn' ? 'খুলনা বিভাগ' : 'Khulna division'}</option>
+                    <option value="barishal">{language === 'bn' ? 'বরিশাল বিভাগ' : 'Barishal division'}</option>
+                    <option value="sylhet">{language === 'bn' ? 'সিলেট বিভাগ' : 'Sylhet division'}</option>
                   </select>
                 </label>
 
@@ -1612,12 +1628,17 @@ export default function App() {
                 </button>
               </section>
             )}
+
+            {/* PEP Calculator */}
+            <section className="border-t border-[#172724]/15 pt-5">
+              <PEPCalculator language={language} />
+            </section>
           </div>
         )}
 
-        {/* TAB 4: INSIGHTS / তথ্যচিত্র — Quiet editorial layout with Access, Trends, Updates, and Learn */}
+        {/* TAB 4: INSIGHTS / তথ্যচিত্র */}
         {screen === 'insights' && (
-          <div className="max-w-4xl space-y-8">
+          <div className="max-w-4xl space-y-6">
             <header className="space-y-2 border-b border-[#172724]/15 pb-4">
               <h1
                 ref={heading}
@@ -1631,142 +1652,7 @@ export default function App() {
               </p>
             </header>
 
-            {/* Section 1: Access to care */}
-            <section className="space-y-3">
-              <h2 className="text-lg font-bold text-[#145B52]">
-                {t.insightsAccessTitle}
-              </h2>
-              <p className="text-sm sm:text-base text-[#172724]/90 leading-[1.65]">
-                {t.insightsAccessBody}
-              </p>
-              <button
-                type="button"
-                onClick={() => openScreen('care')}
-                className="min-h-11 inline-flex items-center gap-2 rounded-lg border border-[#145B52] bg-white px-4 py-2 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8"
-              >
-                <MapPinIcon className="w-4 h-4 shrink-0" />
-                <span>{t.insightsAccessAction}</span>
-              </button>
-            </section>
-
-            {/* Section 2: Reported trends */}
-            <section className="border-t border-[#172724]/15 pt-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#145B52]">
-                  {t.insightsTrendsTitle}
-                </h2>
-                <div
-                  role="group"
-                  aria-label={t.insightsTrendsTitle}
-                  className="inline-flex rounded-lg border border-[#172724]/20 bg-white p-0.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={insightsMode === 'chart'}
-                    onClick={() => setInsightsMode('chart')}
-                    className={`min-h-11 rounded-md px-3 text-xs font-semibold ${
-                      insightsMode === 'chart'
-                        ? 'bg-[#145B52] text-white'
-                        : 'text-[#172724]'
-                    }`}
-                  >
-                    {t.insightsChartToggle}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={insightsMode === 'table'}
-                    onClick={() => setInsightsMode('table')}
-                    className={`min-h-11 rounded-md px-3 text-xs font-semibold ${
-                      insightsMode === 'table'
-                        ? 'bg-[#145B52] text-white'
-                        : 'text-[#172724]'
-                    }`}
-                  >
-                    {t.insightsTableToggle}
-                  </button>
-                </div>
-              </div>
-              <p className="rounded-lg bg-[#EFECE3]/80 px-4 py-3 text-sm text-[#172724]/90 leading-relaxed">
-                {t.insightsTrendsPending}
-              </p>
-            </section>
-
-            {/* Section 3: Recent updates */}
-            <section className="border-t border-[#172724]/15 pt-6 space-y-3">
-              <h2 className="text-lg font-bold text-[#145B52]">
-                {t.insightsUpdatesTitle}
-              </h2>
-              <ul className="divide-y divide-[#172724]/12">
-                {t.insightsUpdatesItems.map((item) => (
-                  <li key={item.title} className="py-3 space-y-0.5">
-                    <p className="text-xs font-semibold text-[#172724]/70 tabular-nums">
-                      {item.date} · {item.scope}
-                    </p>
-                    <p className="text-sm sm:text-base text-[#172724]">
-                      {item.title}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            {/* Section 4: Learn (Prevention + Practice Quiz) */}
-            <section className="border-t border-[#172724]/15 pt-6 space-y-4">
-              <h2 className="text-lg font-bold text-[#145B52]">
-                {t.learnTitle}
-              </h2>
-              <p className="text-sm sm:text-base text-[#172724]/90 leading-[1.65]">
-                {t.preventionIntro}
-              </p>
-
-              <fieldset className="space-y-3 rounded-xl bg-white border border-[#172724]/15 p-4 sm:p-5">
-                <legend className="font-bold text-[#172724] px-1">
-                  {t.quizLegend}
-                </legend>
-                <div className="flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    aria-pressed={quizAnswer === 'retry'}
-                    onClick={() => setQuizAnswer('retry')}
-                    className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold text-left ${
-                      quizAnswer === 'retry'
-                        ? 'border-[#92400E] bg-[#FFFBEB] text-[#92400E]'
-                        : 'border-[#172724]/25 bg-[#F7F5EF] text-[#172724]'
-                    }`}
-                  >
-                    {t.quizWait}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={quizAnswer === 'correct'}
-                    onClick={() => setQuizAnswer('correct')}
-                    className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold text-left ${
-                      quizAnswer === 'correct'
-                        ? 'border-[#145B52] bg-[#145B52] text-white'
-                        : 'border-[#172724]/25 bg-[#F7F5EF] text-[#172724]'
-                    }`}
-                  >
-                    {t.quizSeek}
-                  </button>
-                </div>
-                {quizAnswer && (
-                  <p
-                    role="status"
-                    className={`rounded-lg p-3 text-sm font-medium ${
-                      quizAnswer === 'correct'
-                        ? 'bg-[#F2EFE6] text-[#145B52]'
-                        : 'bg-[#FFFBEB] text-[#92400E]'
-                    }`}
-                  >
-                    {quizAnswer === 'correct' ? t.quizCorrect : t.quizRetry}
-                  </p>
-                )}
-              </fieldset>
-              <p className="text-xs text-[#172724]/70">
-                {CLINICAL_GUIDANCE_META.prevention.sourceLabel[language]} ·{' '}
-                {CLINICAL_GUIDANCE_META.prevention.version}
-              </p>
-            </section>
+            <InsightsCharts language={language} onFindCare={() => openScreen('care')} />
           </div>
         )}
 

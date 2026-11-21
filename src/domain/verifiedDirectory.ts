@@ -86,6 +86,8 @@ export interface RawSourceFacilityJson {
   serviceSource: string;
   sourcesCheckedOn: string;
   district: string;
+  stockAlert?: boolean;
+  stockAlertNote?: BilingualText | null;
 }
 
 export interface ModerationReportRecord {
@@ -449,6 +451,7 @@ export function buildSeedFacilitiesFromSource(
     const localityEn = addressPartsEn[0] ?? raw.address.en;
     const localityBn = addressPartsBn[0] ?? raw.address.bn;
     const isShortageReportOnly = raw.serviceSource.includes('shortage');
+    const hasStockAlert = raw.stockAlert === true;
 
     const vaccinationClaim: CapabilityClaim = {
       status: 'DOCUMENTED',
@@ -491,7 +494,13 @@ export function buildSeedFacilitiesFromSource(
       },
       availability: {
         assessment: createEmptyAvailabilityItem(),
-        vaccination: createEmptyAvailabilityItem(),
+        vaccination: hasStockAlert ? {
+          status: 'UNAVAILABLE' as AvailabilityStatus,
+          source: raw.serviceSource,
+          checkedAt: raw.sourcesCheckedOn,
+          expiresAt: '2027-06-01',
+          hoursText: raw.stockAlertNote?.en ?? 'Stock shortage reported — call before travelling',
+        } : createEmptyAvailabilityItem(),
         rig: createEmptyAvailabilityItem(),
       },
       arrivalDetails: createEmptyArrivalDetails(),

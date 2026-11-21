@@ -1,45 +1,49 @@
 [
   {
     "name": {
-      "en": "Dhaka Infectious Disease Hospital",
-      "bn": "ঢাকা সংক্রামক ব্যাধি হাসপাতাল"
+      "en": "Dhaka Infectious Disease Hospital – National Rabies Prevention & Control Centre (NRPCC)",
+      "bn": "ঢাকা সংক্রামক ব্যাধি হাসপাতাল – জাতীয় জলাতঙ্ক প্রতিরোধ ও নিয়ন্ত্রণ কেন্দ্র (NRPCC)"
     },
     "address": {
-      "en": "Mohakhali, Banani, Dhaka 1212",
-      "bn": "মহাখালী, বনানী, ঢাকা ১২১২"
+      "en": "TB Gate, Mohakhali, Banani, Dhaka-1212",
+      "bn": "টিবি গেট, মহাখালী, বনানী, ঢাকা-১২১২"
     },
     "service": {
-      "en": "National Rabies Prevention and Control Centre",
-      "bn": "জাতীয় জলাতঙ্ক প্রতিরোধ ও নিয়ন্ত্রণ কেন্দ্র"
+      "en": "National referral centre. Free TCV + RIG. 2025: 146,243 patients. ~700–800/day.",
+      "bn": "জাতীয় রেফারেল কেন্দ্র। বিনামূল্যে TCV + RIG। ২০২৫: ১,৪৬,২৪৩ রোগী।"
     },
-    "lat": 23.77858056175,
-    "lng": 90.406222806558,
+    "lat": 23.77858,
+    "lng": 90.40622,
     "phone": "+8801711366227",
-    "identitySource": "https://hris.mohfw.gov.bd/public/facility-registry/facilities/66/profile?tab=detailed-information",
-    "serviceSource": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dghs/2026/1/3aff1c70-41ba-41c6-a913-a6875b2ecde5.pdf",
-    "sourcesCheckedOn": "2026-11-21",
-    "district": "dhaka"
+    "identitySource": "https://hris.mohfw.gov.bd/public/facility-registry/facilities/66/profile",
+    "serviceSource": "https://en.prothomalo.com/bangladesh/vyw9963z06",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "dhaka",
+    "stockAlert": false,
+    "stockAlertNote": null
   },
   {
     "name": {
       "en": "Bangladesh Institute of Tropical and Infectious Disease (BITID)",
-      "bn": "বাংলাদেশ ইনস্টিটিউট অব ট্রপিক্যাল এন্ড ইনফেকশাস ডিজিজেস (বিআইটিআইডি)"
+      "bn": "বাংলাদেশ ইনস্টিটিউট অব ট্রপিক্যাল অ্যান্ড ইনফেকশাস ডিজিজেস (BITID)"
     },
     "address": {
       "en": "Salimpur, Fouzderhat, Sitakunda, Chattogram",
       "bn": "সলিমপুর, ফৌজদারহাট, সীতাকুণ্ড, চট্টগ্রাম"
     },
     "service": {
-      "en": "Rabies referral centre and vaccination service documented",
-      "bn": "জলাতঙ্কের রেফারেল কেন্দ্র ও টিকাদান সেবা নথিভুক্ত"
+      "en": "Divisional referral. TCV + RIG (equine) documented. 2024: ~13,000 patients.",
+      "bn": "বিভাগীয় রেফারেল কেন্দ্র। TCV + RIG নথিভুক্ত। ২০২৪: ~১৩,০০০ রোগী।"
     },
     "lat": 22.392,
     "lng": 91.758,
     "phone": "+8802333398016",
-    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/2245/profile?tab=detailed-information",
+    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/2245/profile",
     "serviceSource": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11321326/",
-    "sourcesCheckedOn": "2026-11-21",
-    "district": "chattogram"
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "chattogram",
+    "stockAlert": false,
+    "stockAlertNote": null
   },
   {
     "name": {
@@ -48,18 +52,300 @@
     },
     "address": {
       "en": "Anderkilla, Kotwali, Chattogram",
-      "bn": "আন্দরকিল্লা, কোতোয়ালি, চট্টগ্রাম"
+      "bn": "আন্দরকিল্লা, কোতোয়ালি, চট্টগ্রাম"
     },
     "service": {
-      "en": "Rabies vaccination programme documented",
-      "bn": "জলাতঙ্কের টিকাদান কর্মসূচি নথিভুক্ত"
+      "en": "TCV documented. 2024: 23,983 patients. Call ahead — stock-outs confirmed Oct 2024 & Jun 2025.",
+      "bn": "TCV নথিভুক্ত। ২০২৪: ২৩,৯৮৩ রোগী। আগে ফোন করুন — অক্টোবর ২০২৪ ও জুন ২০২৫-এ টিকা ছিল না।"
     },
     "lat": 22.330391,
     "lng": 91.82518,
     "phone": "+8801716141834",
-    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/748/profile?tab=detailed-information",
-    "serviceSource": "https://online-d11.thedailystar.net/health/disease/disease-control/news/ctg-faces-rabies-vaccine-shortage-4044011",
-    "sourcesCheckedOn": "2026-11-21",
-    "district": "chattogram"
+    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/748/profile",
+    "serviceSource": "https://www.tbsnews.net/bangladesh/health/rabies-vaccine-shortage-ctg-puts-lives-risk-1177121",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "chattogram",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Stock-outs confirmed Oct 2024 & Jun 2025. Call before travelling.",
+      "bn": "অক্টোবর ২০২৪ ও জুন ২০২৫-এ টিকা ছিল না। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Sheikh Hasina Medical College Hospital (S.K. Hospital), Mymensingh",
+      "bn": "শেখ হাসিনা মেডিকেল কলেজ হাসপাতাল (এস.কে. হাসপাতাল), ময়মনসিংহ"
+    },
+    "address": {
+      "en": "Medical College Road, Mymensingh-2200",
+      "bn": "মেডিকেল কলেজ রোড, ময়মনসিংহ-২২০০"
+    },
+    "service": {
+      "en": "TCV + RIG (Category III) documented. 2023: 18,998 patients (+27% YoY). Highest volume outside Dhaka/Ctg.",
+      "bn": "TCV + RIG (ক্যাটাগরি III) নথিভুক্ত। ২০২৩: ১৮,৯৯৮ রোগী (+২৭%)।"
+    },
+    "lat": 24.7471,
+    "lng": 90.4203,
+    "phone": "+880091-65004",
+    "identitySource": "https://hrm.dghs.gov.bd/public/facility-registry/facilities/search?name=mymensingh+sadar",
+    "serviceSource": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12173383/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "mymensingh",
+    "stockAlert": false,
+    "stockAlertNote": null
+  },
+  {
+    "name": {
+      "en": "Rajshahi Medical College Hospital (RMCH)",
+      "bn": "রাজশাহী মেডিকেল কলেজ হাসপাতাল (RMCH)"
+    },
+    "address": {
+      "en": "Laxmipur, Rajshahi-6000",
+      "bn": "লক্ষ্মীপুর, রাজশাহী-৬০০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — 6.5-month stock-out confirmed Oct 2025–Apr 2026 (270–280/day affected).",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — অক্টোবর ২০২৫ থেকে এপ্রিল ২০২৬ পর্যন্ত ৬.৫ মাস টিকা ছিল না।"
+    },
+    "lat": 24.3745,
+    "lng": 88.6042,
+    "phone": "+880721-775026",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://www.dhakatribune.com/bangladesh/nation/408672/rabies-vaccine-supply-halted-for-over-six-months",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "rajshahi",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "6.5-month stock-out confirmed Oct 2025–Apr 2026. Call before travelling.",
+      "bn": "অক্টোবর ২০২৫ থেকে এপ্রিল ২০২৬ পর্যন্ত টিকা ছিল না। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Manikganj 250 Bed District Hospital",
+      "bn": "মানিকগঞ্জ ২৫০ শয্যা জেলা হাসপাতাল"
+    },
+    "address": {
+      "en": "Manikganj Sadar Hospital Road, Manikganj-1800",
+      "bn": "মানিকগঞ্জ সদর হাসপাতাল রোড, মানিকগঞ্জ-১৮০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — stock-out from Dec 2024 (100–130 patients/day unable to access vaccine).",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — ডিসেম্বর ২০২৪ থেকে টিকা নেই (প্রতিদিন ১০০–১৩০ জন পাচ্ছেন না)।"
+    },
+    "lat": 23.8632,
+    "lng": 90.0068,
+    "phone": "+880651-62222",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://thefinancialexpress.com.bd/national/country/govt-hospitals-facing-acute-rabies-vaccine-shortage",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "dhaka",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Stock-out ongoing from Dec 2024. 100–130 patients/day affected. Call before travelling.",
+      "bn": "ডিসেম্বর ২০২৪ থেকে টিকা নেই। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Narayanganj Victoria General Hospital",
+      "bn": "নারায়ণগঞ্জ ভিক্টোরিয়া জেনারেল হাসপাতাল"
+    },
+    "address": {
+      "en": "Bangabandhu Road, Narayanganj-1400",
+      "bn": "বঙ্গবন্ধু সড়ক, নারায়ণগঞ্জ-১৪০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — shortage reported Aug 2025–May 2026.",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — আগস্ট ২০২৫ থেকে মে ২০২৬ পর্যন্ত টিকা সংকট।"
+    },
+    "lat": 23.6238,
+    "lng": 90.4987,
+    "phone": "+8802-7638001",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://tob.news/rabies-vaccine-shortage-death-sentences-by-neglect/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "dhaka",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Shortage reported Aug 2025–May 2026. Call before travelling.",
+      "bn": "আগস্ট ২০২৫ থেকে মে ২০২৬ টিকা সংকট। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Rajbari District Sadar Hospital",
+      "bn": "রাজবাড়ী জেলা সদর হাসপাতাল"
+    },
+    "address": {
+      "en": "Rajbari Sadar Hospital, Rajbari-7700 (vaccine counter: Room 203)",
+      "bn": "রাজবাড়ী সদর হাসপাতাল, রাজবাড়ী-৭৭০০ (টিকা কাউন্টার: কক্ষ ২০৩)"
+    },
+    "service": {
+      "en": "TCV at DRPCC, Room 203. 50–80 cases/day. Stock-out 24 days Oct–Nov 2025 (2,790 forced to buy privately).",
+      "bn": "DRPCC-তে TCV, কক্ষ ২০৩। প্রতিদিন ৫০–৮০ জন। অক্টোবর–নভেম্বর ২০২৫-এ ২৪ দিন টিকা ছিল না।"
+    },
+    "lat": 23.7576,
+    "lng": 89.6448,
+    "phone": "+880642-62222",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://mail.bangladeshpost.net/posts/rabies-vaccine-supply-to-rajbari-hospital-remains-suspended-for-24-days-149366",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "dhaka",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "24-day stock-out confirmed Oct–Nov 2025. Call before travelling.",
+      "bn": "অক্টোবর–নভেম্বর ২০২৫-এ ২৪ দিন টিকা ছিল না। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Gaibandha 250 Bed District Hospital",
+      "bn": "গাইবান্ধা ২৫০ শয্যা জেলা হাসপাতাল"
+    },
+    "address": {
+      "en": "Gaibandha Sadar Hospital, Gaibandha-5700",
+      "bn": "গাইবান্ধা সদর হাসপাতাল, গাইবান্ধা-৫৭০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — stock-out Aug 2025–May 2026. 5 deaths in one week May 2026 linked to shortage.",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — আগস্ট ২০২৫ থেকে মে ২০২৬ টিকা সংকট। মে ২০২৬-এ এক সপ্তাহে ৫ মৃত্যু।"
+    },
+    "lat": 25.3281,
+    "lng": 89.5444,
+    "phone": "+880541-62222",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://tob.news/rabies-vaccine-shortage-death-sentences-by-neglect/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "gaibandha",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Severe shortage Aug 2025–May 2026. 5 deaths in one week. Call before travelling.",
+      "bn": "গুরুতর টিকা সংকট। মে ২০২৬-এ এক সপ্তাহে ৫ মৃত্যু। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Rangpur Medical College Hospital",
+      "bn": "রংপুর মেডিকেল কলেজ হাসপাতাল"
+    },
+    "address": {
+      "en": "Rangpur Medical College Hospital, Rangpur-5400",
+      "bn": "রংপুর মেডিকেল কলেজ হাসপাতাল, রংপুর-৫৪০০"
+    },
+    "service": {
+      "en": "TCV at divisional DRPCC. Receives referrals from surrounding districts. Call to confirm stock.",
+      "bn": "বিভাগীয় DRPCC-তে TCV। আশেপাশের জেলা থেকে রেফারেল পায়। ফোন করে টিকার স্টক নিশ্চিত করুন।"
+    },
+    "lat": 25.7439,
+    "lng": 89.2752,
+    "phone": "+880521-62222",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://tob.news/rabies-vaccine-shortage-death-sentences-by-neglect/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "rangpur",
+    "stockAlert": false,
+    "stockAlertNote": null
+  },
+  {
+    "name": {
+      "en": "Khulna 250 Bed General Hospital",
+      "bn": "খুলনা ২৫০ শয্যা জেনারেল হাসপাতাল"
+    },
+    "address": {
+      "en": "Khulna General Hospital, Khulna-9100",
+      "bn": "খুলনা জেনারেল হাসপাতাল, খুলনা-৯১০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — 4-month shortage confirmed as of May 2026.",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — মে ২০২৬ পর্যন্ত ৪ মাসের টিকা সংকট।"
+    },
+    "lat": 22.8456,
+    "lng": 89.5403,
+    "phone": "017303247979",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://tob.news/rabies-vaccine-shortage-death-sentences-by-neglect/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "khulna",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "4-month shortage confirmed as of May 2026. Call before travelling.",
+      "bn": "মে ২০২৬ পর্যন্ত ৪ মাসের টিকা সংকট। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Jamalpur 250 Bed General Hospital",
+      "bn": "জামালপুর ২৫০ শয্যা জেনারেল হাসপাতাল"
+    },
+    "address": {
+      "en": "Jamalpur Sadar Hospital, Jamalpur-2000",
+      "bn": "জামালপুর সদর হাসপাতাল, জামালপুর-২০০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — shortage reported Aug 2025–May 2026.",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — আগস্ট ২০২৫ থেকে মে ২০২৬ টিকা সংকট।"
+    },
+    "lat": 24.9025,
+    "lng": 89.9393,
+    "phone": "+880981-62222",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://tob.news/rabies-vaccine-shortage-death-sentences-by-neglect/",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "mymensingh",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Shortage reported Aug 2025–May 2026. Call before travelling.",
+      "bn": "আগস্ট ২০২৫ থেকে মে ২০২৬ টিকা সংকট। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Barisal General Hospital",
+      "bn": "বরিশাল জেনারেল হাসপাতাল"
+    },
+    "address": {
+      "en": "144 Hospital Road, Kotwali Sadar, Barishal-8200",
+      "bn": "১৪৪ হাসপাতাল রোড, কোতোয়ালি সদর, বরিশাল-৮২০০"
+    },
+    "service": {
+      "en": "TCV at DRPCC. Call ahead — stock-out confirmed May 2026.",
+      "bn": "DRPCC-তে TCV। আগে ফোন করুন — মে ২০২৬-এ টিকা ছিল না।"
+    },
+    "lat": 22.7010,
+    "lng": 90.3535,
+    "phone": "01730324760",
+    "identitySource": "https://dashboard.dghs.gov.bd/pages/hss_menu_facility.php?facilitytype_id=28",
+    "serviceSource": "https://www.tbsnews.net/bangladesh/health/measles-epi-disruption-now-extends-rabies-vaccine-crisis-1431951",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "barishal",
+    "stockAlert": true,
+    "stockAlertNote": {
+      "en": "Stock-out confirmed May 2026. Call before travelling.",
+      "bn": "মে ২০২৬-এ টিকা ছিল না। যাওয়ার আগে ফোন করুন।"
+    }
+  },
+  {
+    "name": {
+      "en": "Popular Medical College Hospital (Vaccination Centre, Room 109) – Private",
+      "bn": "পপুলার মেডিকেল কলেজ হাসপাতাল (ভ্যাকসিনেশন সেন্টার, রুম ১০৯) – বেসরকারি"
+    },
+    "address": {
+      "en": "House 08, Road 02, Dhanmondi, Dhaka-1205",
+      "bn": "হাউস ০৮, রোড ০২, ধানমন্ডি, ঢাকা-১২০৫"
+    },
+    "service": {
+      "en": "Private paid. Rabies vaccine confirmed available. Good overflow option when IDH queue is long.",
+      "bn": "বেসরকারি, অর্থপ্রদানযোগ্য। জলাতঙ্ক টিকা নিশ্চিত। IDH-এ ভিড় বেশি হলে ভালো বিকল্প।"
+    },
+    "lat": 23.7489,
+    "lng": 90.3752,
+    "phone": "09666787800",
+    "identitySource": "https://www.popular-hospital.com/vaccination",
+    "serviceSource": "https://www.popular-hospital.com/vaccination",
+    "sourcesCheckedOn": "2026-11-22",
+    "district": "dhaka",
+    "stockAlert": false,
+    "stockAlertNote": null
   }
 ]

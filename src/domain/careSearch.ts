@@ -71,6 +71,18 @@ export const SEARCH_AREA_OPTIONS: SearchAreaOption[] = [
 
 export type OriginMode = 'none' | 'gps' | 'area' | 'pin';
 
+export type DistrictFilter =
+  | 'all'
+  | 'dhaka'
+  | 'chattogram'
+  | 'mymensingh'
+  | 'rajshahi'
+  | 'rangpur'
+  | 'khulna'
+  | 'barishal'
+  | 'sylhet'
+  | 'gaibandha';
+
 export interface RoadMetric {
   durationMinutes: number;
   distanceKm: number;
@@ -81,7 +93,7 @@ export interface CareSearchParams {
   originMode: OriginMode;
   originCoords: LatLng | null;
   areaId?: string | null;
-  districtFilter: 'all' | 'dhaka' | 'chattogram';
+  districtFilter: DistrictFilter | 'all';
   radiusKm: 15 | 25 | 50;
   roadMetricsByFacilityId?: Record<string, RoadMetric>;
 }
