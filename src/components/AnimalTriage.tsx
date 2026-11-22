@@ -6,7 +6,7 @@ interface Props {
   onFindCare: () => void;
 }
 
-type AnimalType = 'dog' | 'cat' | 'bat' | 'monkey' | 'other';
+type AnimalType = 'dog' | 'cat' | 'bat' | 'monkey' | 'jackal' | 'other';
 type WoundType = 'none' | 'scratch' | 'bite_minor' | 'bite_deep';
 type SiteType = 'hand_arm' | 'trunk_leg' | 'head_neck_face';
 
@@ -18,23 +18,22 @@ interface Category {
 
 function getCategory(animal: AnimalType, wound: WoundType, site: SiteType): Category {
   if (wound === 'none') return { level: 'I', needsRIG: false, urgency: 'low' };
-  if (wound === 'scratch' && animal !== 'bat') return { level: 'II', needsRIG: false, urgency: 'medium' };
-  // Category III: deep bite, any bite to head/face/neck, bat (always), cat face bites
-  if (
-    wound === 'bite_deep' ||
-    site === 'head_neck_face' ||
-    animal === 'bat' ||
-    (animal === 'cat' && site === 'head_neck_face')
-  ) {
-    return { level: 'III', needsRIG: true, urgency: site === 'head_neck_face' || animal === 'bat' ? 'critical' : 'high' };
+  // Bats and jackals are high-risk regardless of wound appearance — escalate
+  if (animal === 'bat') return { level: 'III', needsRIG: true, urgency: 'critical' };
+  if (animal === 'jackal') return { level: 'III', needsRIG: true, urgency: site === 'head_neck_face' ? 'critical' : 'high' };
+  if (wound === 'scratch') return { level: 'II', needsRIG: false, urgency: 'medium' };
+  // Category III: deep bite, any bite to head/face/neck
+  if (wound === 'bite_deep' || site === 'head_neck_face') {
+    return { level: 'III', needsRIG: true, urgency: site === 'head_neck_face' ? 'critical' : 'high' };
   }
   return { level: 'II', needsRIG: false, urgency: 'medium' };
 }
 
-const ANIMAL_OPTIONS: { id: AnimalType; labelBn: string; labelEn: string; emoji: string }[] = [
+const ANIMAL_OPTIONS: { id: AnimalType; labelBn: string; labelEn: string; emoji: string; warningBn?: string; warningEn?: string }[] = [
   { id: 'dog', labelBn: 'কুকুর', labelEn: 'Dog', emoji: '🐕' },
   { id: 'cat', labelBn: 'বিড়াল', labelEn: 'Cat', emoji: '🐈' },
-  { id: 'bat', labelBn: 'বাদুড়', labelEn: 'Bat', emoji: '🦇' },
+  { id: 'bat', labelBn: 'বাদুড়', labelEn: 'Bat', emoji: '🦇', warningBn: 'সর্বদা Cat III', warningEn: 'Always Cat III' },
+  { id: 'jackal', labelBn: 'শিয়াল', labelEn: 'Jackal / Fox', emoji: '🦊', warningBn: 'অত্যন্ত ঝুঁকিপূর্ণ', warningEn: 'Very high risk' },
   { id: 'monkey', labelBn: 'বানর', labelEn: 'Monkey', emoji: '🐒' },
   { id: 'other', labelBn: 'অন্যান্য', labelEn: 'Other animal', emoji: '🐾' },
 ];
@@ -81,7 +80,7 @@ export function AnimalTriage({ language: lang, onFindCare }: Props) {
             <h3 className="font-bold text-[#172724]">
               {bn ? 'কোন প্রাণী কামড় বা আঁচড় দিয়েছে?' : 'What animal was involved?'}
             </h3>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {ANIMAL_OPTIONS.map((opt) => (
                 <button key={opt.id} type="button"
                   onClick={() => { setAnimal(opt.id); setStep('wound'); }}
@@ -89,6 +88,9 @@ export function AnimalTriage({ language: lang, onFindCare }: Props) {
                 >
                   <span className="text-2xl">{opt.emoji}</span>
                   <span className="text-xs font-semibold text-[#172724]">{bn ? opt.labelBn : opt.labelEn}</span>
+                  {opt.warningBn && (
+                    <span className="text-[9px] font-bold text-red-600 leading-tight">{bn ? opt.warningBn : opt.warningEn}</span>
+                  )}
                 </button>
               ))}
             </div>

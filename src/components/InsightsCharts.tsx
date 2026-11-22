@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../i18n/translations';
 import {
   YEARLY_DEATHS,
@@ -7,7 +7,10 @@ import {
   SEASONALITY_INDEX,
   ANIMAL_SHARES,
   SHORTAGE_DISTRICTS,
+  REGIONAL_COMPARISON,
+  NEWS_ARTICLES,
   KEY_STATS,
+  type NewsArticle,
 } from '../domain/insightsData';
 
 interface Props {
@@ -19,100 +22,169 @@ const TEAL = '#145B52';
 const AMBER = '#D97706';
 const RED = '#B91C1C';
 const GREY = '#9CA3AF';
-const LIGHT = '#F7F5EF';
 
-/* ── Stat card ── */
-function StatCard({ value, label, sub, color = TEAL }: { value: string; label: string; sub?: string; color?: string }) {
+/* ─────────────────────────────────────────────
+   ANIMATION HOOK — fires once when element enters viewport
+   Uses stroke-dashoffset for lines, opacity+translateY for bars
+   Respects prefers-reduced-motion
+───────────────────────────────────────────── */
+function useInView(threshold = 0.3) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setInView(true);
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setInView(true); obs.disconnect(); } },
+      { threshold }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [threshold]);
+  return { ref, inView };
+}
+
+/* ─────────────────────────────────────────────
+   COUNT-UP HOOK — animates a number from 0 to target
+───────────────────────────────────────────── */
+function useCountUp(target: number, active: boolean, duration = 900) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setValue(target); return; }
+    const start = performance.now();
+    const raf = (now: number) => {
+      const t = Math.min((now - start) / duration, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(ease * target));
+      if (t < 1) requestAnimationFrame(raf);
+    };
+    requestAnimationFrame(raf);
+  }, [active, target, duration]);
+  return value;
+}
+
+/* ─────────────────────────────────────────────
+   STAT CARD with count-up animation
+───────────────────────────────────────────── */
+function StatCard({ value, numericValue, label, sub, color = TEAL, active }: {
+  value: string; numericValue?: number; label: string; sub?: string; color?: string; active: boolean;
+}) {
+  const counted = useCountUp(numericValue ?? 0, active && numericValue !== undefined);
+  const displayValue = numericValue !== undefined
+    ? value.replace(numericValue.toLocaleString(), counted.toLocaleString())
+    : value;
+
   return (
-    <div className="rounded-xl border border-[#172724]/12 bg-white p-4 space-y-1">
-      <p className="text-3xl font-black tabular-nums" style={{ color }}>{value}</p>
+    <div
+      className="rounded-xl border border-[#172724]/12 bg-white p-4 space-y-1 transition-all duration-500"
+      style={{ opacity: active ? 1 : 0, transform: active ? 'translateY(0)' : 'translateY(12px)' }}
+    >
+      <p className="text-3xl font-black tabular-nums" style={{ color }}>{displayValue}</p>
       <p className="text-sm font-semibold text-[#172724]">{label}</p>
       {sub && <p className="text-xs text-[#172724]/60">{sub}</p>}
     </div>
   );
 }
 
-/* ── Line chart (SVG) ── */
-function LineChart({ title, source, annotation1, annotation2, language }: {
-  title: string; source: string; annotation1?: { x: number; label: string };
-  annotation2?: { x: number; label: string }; language: Language;
+/* ─────────────────────────────────────────────
+   ANIMATED LINE CHART
+───────────────────────────────────────────── */
+function AnimatedLineChart({ title, source, sourceLabel, language }: {
+  title: string; source: string; sourceLabel: string; language: Language;
 }) {
   const bn = language === 'bn';
-  const W = 600; const H = 220; const PAD = { l: 44, r: 20, t: 24, b: 36 };
-  const iW = W - PAD.l - PAD.r;
-  const iH = H - PAD.t - PAD.b;
+  const { ref, inView } = useInView(0.2);
+  const [hover, setHover] = useState<number | null>(null);
+
+  const W = 580; const H = 220; const PAD = { l: 44, r: 20, t: 32, b: 36 };
+  const iW = W - PAD.l - PAD.r; const iH = H - PAD.t - PAD.b;
 
   const years = YEARLY_DEATHS.map(d => d.year);
   const deaths = YEARLY_DEATHS.map(d => d.deaths);
-  const minY = 0; const maxY = Math.max(...deaths) + 20;
+  const maxY = Math.max(...deaths) + 30;
   const minX = Math.min(...years); const maxX = Math.max(...years);
 
   const toX = (y: number) => PAD.l + ((y - minX) / (maxX - minX)) * iW;
-  const toY = (v: number) => PAD.t + (1 - (v - minY) / (maxY - minY)) * iH;
+  const toY = (v: number) => PAD.t + (1 - v / maxY) * iH;
 
+  // Build polyline string and get total length estimate for dash animation
   const pts = YEARLY_DEATHS.map(d => `${toX(d.year)},${toY(d.deaths)}`).join(' ');
-  const area = `${PAD.l},${PAD.t + iH} ` + pts + ` ${toX(maxX)},${PAD.t + iH}`;
+  const area = `${PAD.l},${PAD.t + iH} ${pts} ${toX(maxX)},${PAD.t + iH}`;
 
-  const [hover, setHover] = useState<number | null>(null);
+  // Approximate path length for dasharray (sum of segment lengths)
+  const pathLen = YEARLY_DEATHS.reduce((acc, d, i) => {
+    if (i === 0) return 0;
+    const prev = YEARLY_DEATHS[i - 1];
+    const dx = toX(d.year) - toX(prev.year);
+    const dy = toY(d.deaths) - toY(prev.deaths);
+    return acc + Math.sqrt(dx * dx + dy * dy);
+  }, 0);
+
+  const gridYs = [0, 100, 200, 300].filter(v => v <= maxY);
 
   return (
-    <div className="space-y-2">
+    <div ref={ref} className="space-y-2">
       <h3 className="font-bold text-[#145B52] text-sm">{title}</h3>
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" style={{ minWidth: 300 }}>
-          {/* Grid lines */}
-          {[0, 100, 200, 300].map(v => v <= maxY && (
-            <line key={v} x1={PAD.l} y1={toY(v)} x2={W - PAD.r} y2={toY(v)}
-              stroke="#E5E7EB" strokeWidth="1" />
-          ))}
-          {/* Y labels */}
-          {[0, 100, 200, 300].map(v => v <= maxY && (
-            <text key={v} x={PAD.l - 6} y={toY(v) + 4} textAnchor="end"
-              fontSize="11" fill="#9CA3AF">{v}</text>
+          {/* Grid */}
+          {gridYs.map(v => (
+            <g key={v}>
+              <line x1={PAD.l} y1={toY(v)} x2={W - PAD.r} y2={toY(v)} stroke="#E5E7EB" strokeWidth="1" />
+              <text x={PAD.l - 6} y={toY(v) + 4} textAnchor="end" fontSize="11" fill={GREY}>{v}</text>
+            </g>
           ))}
           {/* X labels */}
           {YEARLY_DEATHS.filter((_, i) => i % 2 === 0).map(d => (
-            <text key={d.year} x={toX(d.year)} y={H - 6} textAnchor="middle"
-              fontSize="11" fill="#9CA3AF">{d.year}</text>
+            <text key={d.year} x={toX(d.year)} y={H - 6} textAnchor="middle" fontSize="11" fill={GREY}>{d.year}</text>
           ))}
 
-          {/* Area fill */}
-          <polygon points={area} fill={TEAL} fillOpacity="0.08" />
-          {/* Line */}
-          <polyline points={pts} fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinejoin="round" />
+          {/* Area fill — fades in */}
+          <polygon points={area} fill={TEAL} style={{ fillOpacity: inView ? 0.08 : 0, transition: 'fill-opacity 1s ease 0.3s' }} />
 
-          {/* Annotation: programme start */}
-          {annotation1 && (
-            <>
-              <line x1={toX(annotation1.x)} y1={PAD.t} x2={toX(annotation1.x)} y2={PAD.t + iH}
-                stroke={TEAL} strokeWidth="1.5" strokeDasharray="4,3" />
-              <text x={toX(annotation1.x) + 4} y={PAD.t + 14} fontSize="10" fill={TEAL} fontWeight="600">
-                {annotation1.label}
-              </text>
-            </>
-          )}
-          {/* Annotation: programme halted */}
-          {annotation2 && (
-            <>
-              <line x1={toX(annotation2.x)} y1={PAD.t} x2={toX(annotation2.x)} y2={PAD.t + iH}
-                stroke={RED} strokeWidth="1.5" strokeDasharray="4,3" />
-              <text x={toX(annotation2.x) + 4} y={PAD.t + 14} fontSize="10" fill={RED} fontWeight="600">
-                {annotation2.label}
-              </text>
-            </>
-          )}
+          {/* Animated line using stroke-dashoffset */}
+          <polyline
+            points={pts}
+            fill="none"
+            stroke={TEAL}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            strokeDasharray={pathLen}
+            strokeDashoffset={inView ? 0 : pathLen}
+            style={{ transition: 'stroke-dashoffset 1.4s cubic-bezier(0.4,0,0.2,1) 0.1s' }}
+          />
 
-          {/* Dots + hover */}
-          {YEARLY_DEATHS.map((d, i) => (
-            <g key={d.year} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-              <circle cx={toX(d.year)} cy={toY(d.deaths)} r="5"
-                fill={hover === i ? TEAL : 'white'} stroke={TEAL} strokeWidth="2" style={{ cursor: 'pointer' }} />
+          {/* Annotation: MDV started 2010 */}
+          <line x1={toX(2010)} y1={PAD.t} x2={toX(2010)} y2={PAD.t + iH} stroke={TEAL} strokeWidth="1.5" strokeDasharray="4,3" opacity={inView ? 1 : 0} style={{ transition: 'opacity 0.4s ease 1.2s' }} />
+          <text x={toX(2010) + 4} y={PAD.t + 14} fontSize="10" fill={TEAL} fontWeight="600" opacity={inView ? 1 : 0} style={{ transition: 'opacity 0.4s ease 1.4s' }}>
+            {bn ? 'MDV শুরু' : 'MDV started'}
+          </text>
+
+          {/* Annotation: programme halted 2024 */}
+          <line x1={toX(2024)} y1={PAD.t} x2={toX(2024)} y2={PAD.t + iH} stroke={RED} strokeWidth="1.5" strokeDasharray="4,3" opacity={inView ? 1 : 0} style={{ transition: 'opacity 0.4s ease 1.2s' }} />
+          <text x={toX(2024) - 56} y={PAD.t + 14} fontSize="10" fill={RED} fontWeight="600" opacity={inView ? 1 : 0} style={{ transition: 'opacity 0.4s ease 1.4s' }}>
+            {bn ? 'MDV বন্ধ' : 'MDV halted'}
+          </text>
+
+          {/* Dots + tooltips — appear after line is drawn */}
+          {inView && YEARLY_DEATHS.map((d, i) => (
+            <g key={d.year} style={{ opacity: inView ? 1 : 0, transition: `opacity 0.3s ease ${0.1 + i * 0.08}s` }}
+              onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+              <circle cx={toX(d.year)} cy={toY(d.deaths)} r={hover === i ? 7 : 5}
+                fill={hover === i ? TEAL : 'white'} stroke={TEAL} strokeWidth="2"
+                style={{ cursor: 'pointer', transition: 'r 0.15s' }} />
               {hover === i && (
                 <g>
-                  <rect x={toX(d.year) - 28} y={toY(d.deaths) - 32} width="56" height="22" rx="4"
-                    fill="#172724" fillOpacity="0.9" />
-                  <text x={toX(d.year)} y={toY(d.deaths) - 16} textAnchor="middle"
-                    fontSize="11" fill="white" fontWeight="600">{d.year}: {d.deaths}</text>
+                  <rect x={toX(d.year) - 32} y={toY(d.deaths) - 36} width="64" height="24" rx="5" fill="#172724" fillOpacity="0.92" />
+                  <text x={toX(d.year)} y={toY(d.deaths) - 19} textAnchor="middle" fontSize="11" fill="white" fontWeight="700">
+                    {d.year}: {d.deaths} {bn ? 'মৃত্যু' : 'deaths'}
+                  </text>
+                  {d.note && <text x={toX(d.year)} y={toY(d.deaths) - 7} textAnchor="middle" fontSize="9" fill="#94a3b8">{d.note}</text>}
                 </g>
               )}
             </g>
@@ -121,135 +193,168 @@ function LineChart({ title, source, annotation1, annotation2, language }: {
       </div>
       <p className="text-[11px] text-[#172724]/50">
         {bn ? 'সূত্র:' : 'Source:'}{' '}
-        <a href={source} target="_blank" rel="noreferrer" className="underline text-[#145B52]">
-          Prothom Alo / IDH Dhaka
-        </a>
-        {bn ? ' · IDH ঢাকা-র তথ্য (জাতীয় সংখ্যা আরো বেশি)' : ' · IDH Dhaka data only (national figure is higher)'}
+        <a href={source} target="_blank" rel="noreferrer" className="underline text-[#145B52]">{sourceLabel}</a>
+        {bn ? ' · IDH ঢাকার তথ্য মাত্র (জাতীয় সংখ্যা আরো বেশি)' : ' · IDH Dhaka data only (national figure is higher)'}
       </p>
     </div>
   );
 }
 
-/* ── Horizontal bar chart for district burden ── */
-function DistrictBars({ language }: { language: Language }) {
+/* ─────────────────────────────────────────────
+   ANIMATED HORIZONTAL BAR CHART
+───────────────────────────────────────────── */
+function AnimatedBars({ language }: { language: Language }) {
   const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
   const max = Math.max(...DISTRICT_BURDEN.map(d => d.deaths));
 
   return (
-    <div className="space-y-2">
+    <div ref={ref} className="space-y-2">
       <h3 className="font-bold text-[#145B52] text-sm">
-        {bn ? 'জেলা অনুযায়ী জলাতঙ্ক মৃত্যু (২০১৩–২০১৫)' : 'Rabies deaths by district (2013–2015)'}
+        {bn ? 'জেলা অনুযায়ী মৃত্যু (২০১৩–২০১৫, ২৫৬ জন, ৪৪ জেলা)' : 'Deaths by district (2013–2015, 256 deaths, 44 districts)'}
       </h3>
       <div className="space-y-1.5">
-        {DISTRICT_BURDEN.map(d => (
-          <div key={d.district} className="flex items-center gap-2">
-            <span className="w-28 shrink-0 text-xs text-[#172724]/80 text-right tabular-nums">
-              {d.district}
-            </span>
-            <div className="flex-1 bg-[#E5E7EB] rounded-full h-5 relative overflow-hidden">
-              <div
-                className="h-5 rounded-full transition-all"
-                style={{
-                  width: `${(d.deaths / max) * 100}%`,
-                  background: d.district === 'Other districts (34)' ? GREY : TEAL,
-                  opacity: d.district === 'Other districts (34)' ? 0.5 : 1,
-                }}
-              />
-              <span className="absolute left-2 top-0.5 text-xs font-bold text-white">{d.deaths}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="text-[11px] text-[#172724]/50">
-        {bn ? 'সূত্র: Rana et al. 2020 Heliyon (২৫৬ মৃত্যু, ৪৪ জেলা)' : 'Source: Rana et al. 2020 Heliyon (256 deaths, 44 districts)'}
-        {' · '}
-        <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7679256/" target="_blank" rel="noreferrer"
-          className="underline text-[#145B52]">PMC7679256</a>
-      </p>
-    </div>
-  );
-}
-
-/* ── Seasonality heatmap-style row ── */
-function SeasonalityChart({ language }: { language: Language }) {
-  const bn = language === 'bn';
-  const max = Math.max(...SEASONALITY_INDEX.map(s => s.index));
-
-  return (
-    <div className="space-y-2">
-      <h3 className="font-bold text-[#145B52] text-sm">
-        {bn ? 'কামড়ের ঋতুপ্রবণতা (মাসিক আপেক্ষিক সূচক)' : 'Bite seasonality (monthly relative index)'}
-      </h3>
-      <div className="flex gap-1">
-        {SEASONALITY_INDEX.map(s => {
-          const intensity = s.index / max;
+        {DISTRICT_BURDEN.map((d, i) => {
+          const isOther = d.district.startsWith('Other');
+          const delay = `${i * 60}ms`;
+          const pct = (d.deaths / max) * 100;
           return (
-            <div key={s.month} className="flex-1 flex flex-col items-center gap-1">
-              <div
-                className="w-full rounded-md"
-                style={{
-                  height: `${Math.round(intensity * 60) + 12}px`,
-                  background: `rgba(20,91,82,${0.15 + intensity * 0.75})`,
-                }}
-                title={`${s.month}: ${s.index}%`}
-              />
-              <span className="text-[9px] font-semibold text-[#172724]/60">{s.month}</span>
+            <div key={d.district} className="flex items-center gap-2">
+              <span className="w-28 shrink-0 text-xs text-[#172724]/70 text-right">{d.district}</span>
+              <div className="flex-1 bg-[#E5E7EB] rounded-full h-5 overflow-hidden relative">
+                <div className="h-5 rounded-full"
+                  style={{
+                    width: inView ? `${pct}%` : '0%',
+                    background: isOther ? GREY : TEAL,
+                    opacity: isOther ? 0.5 : 1,
+                    transition: `width 0.7s cubic-bezier(0.4,0,0.2,1) ${delay}`,
+                  }}
+                />
+                <span className="absolute left-2 top-0.5 text-xs font-bold text-white"
+                  style={{ opacity: inView ? 1 : 0, transition: `opacity 0.3s ease ${delay}` }}>
+                  {d.deaths}
+                </span>
+              </div>
             </div>
           );
         })}
       </div>
       <p className="text-[11px] text-[#172724]/50">
-        {bn ? 'অক্টোবর–ফেব্রুয়ারি শীর্ষ মৌসুম। সূত্র: PMC12173383 (ময়মনসিংহ)' : 'Peak season Oct–Feb. Source: PMC12173383 (Mymensingh district)'}
+        {bn ? 'সূত্র: Rana et al. 2020 Heliyon' : 'Source: Rana et al. 2020 Heliyon'}
+        {' · '}<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7679256/" target="_blank" rel="noreferrer" className="underline text-[#145B52]">PMC7679256</a>
       </p>
     </div>
   );
 }
 
-/* ── Animal shares stacked bar ── */
-function AnimalShareChart({ language }: { language: Language }) {
+/* ─────────────────────────────────────────────
+   SEASONALITY BARS (animated height)
+───────────────────────────────────────────── */
+function SeasonalityBars({ language }: { language: Language }) {
   const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+  const max = Math.max(...SEASONALITY_INDEX.map(s => s.index));
+
   return (
-    <div className="space-y-3">
+    <div ref={ref} className="space-y-2">
       <h3 className="font-bold text-[#145B52] text-sm">
-        {bn ? 'কামড়দানকারী প্রাণী (ময়মনসিংহ, ২০২২–২০২৩)' : 'Biting animal type (Mymensingh, 2022–2023)'}
+        {bn ? 'কামড়ের ঋতুপ্রবণতা (মাসিক)' : 'Bite seasonality (monthly)'}
       </h3>
-      {ANIMAL_SHARES.map(y => (
+      <div className="flex items-end gap-1 h-20">
+        {SEASONALITY_INDEX.map((s, i) => {
+          const h = Math.round((s.index / max) * 72);
+          const isPeak = s.index >= 10;
+          return (
+            <div key={s.month} className="flex-1 flex flex-col items-center gap-1">
+              <div className="w-full rounded-t-sm"
+                style={{
+                  height: inView ? `${h}px` : '2px',
+                  background: isPeak ? RED : `rgba(20,91,82,${0.2 + (s.index / max) * 0.65})`,
+                  transition: `height 0.5s cubic-bezier(0.4,0,0.2,1) ${i * 40}ms`,
+                }}
+              />
+              <span className="text-[9px] font-semibold text-[#172724]/60 leading-none">
+                {bn ? s.monthBn : s.month}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-[#172724]/50 flex items-center gap-1.5">
+        <span className="inline-block w-3 h-3 rounded-sm" style={{ background: RED }} />
+        {bn ? 'অক্টোবর–ফেব্রুয়ারি শীর্ষ মৌসুম · সূত্র: PMC12173383 (ময়মনসিংহ)' : 'Oct–Feb peak season · Source: PMC12173383 (Mymensingh)'}
+      </p>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   ANIMAL SHARES — stacked bar animated
+───────────────────────────────────────────── */
+function AnimalShareBars({ language }: { language: Language }) {
+  const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <h3 className="font-bold text-[#145B52] text-sm">
+        {bn ? 'কামড়দানকারী প্রাণী — ময়মনসিংহ' : 'Biting animal type — Mymensingh'}
+      </h3>
+      {ANIMAL_SHARES.map((y, yi) => (
         <div key={y.year} className="space-y-1">
           <p className="text-xs font-bold text-[#172724]/70">{y.year}</p>
-          <div className="flex h-8 rounded-lg overflow-hidden">
-            <div style={{ width: `${y.dogs}%`, background: TEAL }} className="flex items-center justify-center">
-              <span className="text-[10px] font-bold text-white">{bn ? 'কুকুর' : 'Dogs'} {y.dogs}%</span>
-            </div>
-            <div style={{ width: `${y.cats}%`, background: AMBER }} className="flex items-center justify-center">
-              <span className="text-[10px] font-bold text-white">{bn ? 'বিড়াল' : 'Cats'} {y.cats}%</span>
-            </div>
-            <div style={{ width: `${y.other}%`, background: GREY }} className="flex items-center justify-center">
-              <span className="text-[10px] font-bold text-white">{y.other}%</span>
-            </div>
+          <div className="flex h-9 rounded-lg overflow-hidden">
+            {[
+              { pct: y.dogs, color: TEAL, label: bn ? `কুকুর ${y.dogs}%` : `Dogs ${y.dogs}%` },
+              { pct: y.cats, color: AMBER, label: bn ? `বিড়াল ${y.cats}%` : `Cats ${y.cats}%` },
+              { pct: y.foxJackal, color: RED, label: bn ? `শিয়াল ${y.foxJackal}%` : `Fox/Jackal ${y.foxJackal}%` },
+              { pct: y.other, color: GREY, label: `${y.other}%` },
+            ].map((seg, si) => (
+              <div key={si} className="flex items-center justify-center overflow-hidden"
+                style={{
+                  width: inView ? `${seg.pct}%` : '0%',
+                  background: seg.color,
+                  transition: `width 0.7s cubic-bezier(0.4,0,0.2,1) ${yi * 100 + si * 80}ms`,
+                }}>
+                <span className="text-[10px] font-bold text-white whitespace-nowrap px-1">{inView ? seg.label : ''}</span>
+              </div>
+            ))}
           </div>
         </div>
       ))}
-      <p className="text-[11px] text-[#172724]/50">
-        {bn ? '⚠ ২০২৩ সালে বিড়াল (৫৩%) কুকুরকে (৪৩%) ছাড়িয়ে গেছে।' : '⚠ In 2023, cats (53%) surpassed dogs (43%) as the leading biting animal.'}
+      <p className="text-[11px] text-red-700 font-semibold">
+        {bn ? '⚠ ২০২৩-এ বিড়াল (৫৩%) কুকুরকে (৪৩%) ছাড়িয়ে গেছে। শিয়ালের হার বাড়ছে।' : '⚠ In 2023 cats (53%) surpassed dogs (43%). Fox/jackal share is rising.'}
       </p>
     </div>
   );
 }
 
-/* ── PEP volume area chart ── */
-function PEPVolumeChart({ language }: { language: Language }) {
+/* ─────────────────────────────────────────────
+   PEP VOLUME — area chart animated
+───────────────────────────────────────────── */
+function PEPChart({ language }: { language: Language }) {
   const bn = language === 'bn';
-  const W = 400; const H = 160; const PAD = { l: 56, r: 16, t: 20, b: 32 };
+  const { ref, inView } = useInView(0.2);
+  const [hover, setHover] = useState<number | null>(null);
+
+  const W = 400; const H = 160; const PAD = { l: 48, r: 16, t: 20, b: 32 };
   const iW = W - PAD.l - PAD.r; const iH = H - PAD.t - PAD.b;
   const maxV = 160000;
   const toX = (i: number) => PAD.l + (i / (YEARLY_PEP.length - 1)) * iW;
   const toY = (v: number) => PAD.t + (1 - v / maxV) * iH;
 
   const pts = YEARLY_PEP.map((d, i) => `${toX(i)},${toY(d.idh)}`).join(' ');
+  const pathLen = YEARLY_PEP.reduce((acc, d, i) => {
+    if (i === 0) return 0;
+    const prev = YEARLY_PEP[i - 1];
+    const dx = toX(i) - toX(i - 1);
+    const dy = toY(d.idh) - toY(prev.idh);
+    return acc + Math.sqrt(dx * dx + dy * dy);
+  }, 0);
   const area = `${PAD.l},${PAD.t + iH} ${pts} ${toX(YEARLY_PEP.length - 1)},${PAD.t + iH}`;
 
   return (
-    <div className="space-y-2">
+    <div ref={ref} className="space-y-2">
       <h3 className="font-bold text-[#145B52] text-sm">
         {bn ? 'IDH ঢাকায় PEP রোগী (বার্ষিক)' : 'PEP patients at IDH Dhaka (annual)'}
       </h3>
@@ -257,34 +362,113 @@ function PEPVolumeChart({ language }: { language: Language }) {
         {[0, 50000, 100000, 150000].map(v => (
           <g key={v}>
             <line x1={PAD.l} y1={toY(v)} x2={W - PAD.r} y2={toY(v)} stroke="#E5E7EB" strokeWidth="1" />
-            <text x={PAD.l - 6} y={toY(v) + 4} textAnchor="end" fontSize="10" fill="#9CA3AF">
+            <text x={PAD.l - 6} y={toY(v) + 4} textAnchor="end" fontSize="10" fill={GREY}>
               {v === 0 ? '0' : `${v / 1000}K`}
             </text>
           </g>
         ))}
         {YEARLY_PEP.map((d, i) => (
-          <text key={d.year} x={toX(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="#9CA3AF">{d.year}</text>
+          <text key={d.year} x={toX(i)} y={H - 6} textAnchor="middle" fontSize="10" fill={GREY}>{d.year}</text>
         ))}
-        <polygon points={area} fill={TEAL} fillOpacity="0.12" />
-        <polyline points={pts} fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinejoin="round" />
-        {YEARLY_PEP.map((d, i) => (
-          <g key={d.year}>
-            <circle cx={toX(i)} cy={toY(d.idh)} r="5" fill="white" stroke={TEAL} strokeWidth="2" />
-            <text x={toX(i)} y={toY(d.idh) - 10} textAnchor="middle" fontSize="10" fill={TEAL} fontWeight="700">
+        <polygon points={area} fill={TEAL}
+          style={{ fillOpacity: inView ? 0.12 : 0, transition: 'fill-opacity 0.8s ease 0.3s' }} />
+        <polyline points={pts} fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinejoin="round"
+          strokeDasharray={pathLen} strokeDashoffset={inView ? 0 : pathLen}
+          style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(0.4,0,0.2,1) 0.1s' }} />
+        {inView && YEARLY_PEP.map((d, i) => (
+          <g key={d.year} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <circle cx={toX(i)} cy={toY(d.idh)} r={hover === i ? 7 : 5}
+              fill={hover === i ? TEAL : 'white'} stroke={TEAL} strokeWidth="2"
+              style={{ cursor: 'pointer', transition: 'r 0.15s', opacity: inView ? 1 : 0 }} />
+            <text x={toX(i)} y={toY(d.idh) - (hover === i ? 16 : 12)} textAnchor="middle"
+              fontSize={hover === i ? 12 : 10} fill={TEAL} fontWeight="700"
+              style={{ opacity: inView ? 1 : 0, transition: 'opacity 0.3s ease 0.8s' }}>
               {(d.idh / 1000).toFixed(0)}K
             </text>
           </g>
         ))}
       </svg>
       <p className="text-[11px] text-[#172724]/50">
-        {bn ? 'সূত্র: Prothom Alo (IDH ঢাকার তথ্য মাত্র)' : 'Source: Prothom Alo (IDH Dhaka only — national figure ~400,000+/year)'}
+        {bn ? 'সূত্র: Prothom Alo · IDH ঢাকার তথ্য মাত্র; জাতীয় ~৪ লাখ+/বছর' : 'Source: Prothom Alo · IDH Dhaka only; national ~400,000+/year'}
       </p>
     </div>
   );
 }
 
-/* ── Shortage map (text-based, Bangladesh divisions) ── */
-function ShortageTable({ language }: { language: Language }) {
+/* ─────────────────────────────────────────────
+   REGIONAL COMPARISON — animated bars
+───────────────────────────────────────────── */
+function RegionalChart({ language }: { language: Language }) {
+  const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+  const max = Math.max(...REGIONAL_COMPARISON.map(r => r.deaths));
+  // Per capita rate per 100k
+  const withRate = REGIONAL_COMPARISON.map(r => ({
+    ...r,
+    ratePer100k: (r.deaths / r.population_m / 10).toFixed(3),
+  }));
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <div className="flex flex-wrap gap-4">
+        {/* Absolute deaths */}
+        <div className="flex-1 min-w-48 space-y-2">
+          <h4 className="text-xs font-bold text-[#172724]/70 uppercase tracking-wide">
+            {bn ? 'বার্ষিক মৃত্যু (মোট)' : 'Annual deaths (total)'}
+          </h4>
+          {REGIONAL_COMPARISON.map((r, i) => (
+            <div key={r.country} className="flex items-center gap-2">
+              <span className="w-20 shrink-0 text-xs text-[#172724]/70">{r.country}</span>
+              <div className="flex-1 bg-[#E5E7EB] rounded-full h-4 overflow-hidden">
+                <div className="h-4 rounded-full flex items-center pl-1.5"
+                  style={{
+                    width: inView ? `${(r.deaths / max) * 100}%` : '0%',
+                    background: r.country === 'Bangladesh' ? TEAL : '#94A3B8',
+                    transition: `width 0.6s cubic-bezier(0.4,0,0.2,1) ${i * 80}ms`,
+                  }}>
+                  <span className="text-[9px] font-bold text-white">{r.deaths}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Per-capita rate */}
+        <div className="flex-1 min-w-48 space-y-2">
+          <h4 className="text-xs font-bold text-[#172724]/70 uppercase tracking-wide">
+            {bn ? 'প্রতি ১ লাখে মৃত্যু' : 'Deaths per 100k population'}
+          </h4>
+          {withRate.sort((a, b) => Number(b.ratePer100k) - Number(a.ratePer100k)).map((r, i) => {
+            const maxRate = Math.max(...withRate.map(x => Number(x.ratePer100k)));
+            return (
+              <div key={r.country} className="flex items-center gap-2">
+                <span className="w-20 shrink-0 text-xs text-[#172724]/70">{r.country}</span>
+                <div className="flex-1 bg-[#E5E7EB] rounded-full h-4 overflow-hidden">
+                  <div className="h-4 rounded-full flex items-center pl-1.5"
+                    style={{
+                      width: inView ? `${(Number(r.ratePer100k) / maxRate) * 100}%` : '0%',
+                      background: r.country === 'Bangladesh' ? RED : '#94A3B8',
+                      transition: `width 0.6s cubic-bezier(0.4,0,0.2,1) ${i * 80}ms`,
+                    }}>
+                    <span className="text-[9px] font-bold text-white">{r.ratePer100k}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-[11px] text-[#172724]/50">
+        {bn ? 'সূত্র: worlddata.info (২০২৩–২০২৪)' : 'Source: worlddata.info (2023–2024)'}
+      </p>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   SHORTAGE MAP — interactive district list
+───────────────────────────────────────────── */
+function ShortagePanel({ language }: { language: Language }) {
   const bn = language === 'bn';
   const confirmed = SHORTAGE_DISTRICTS.filter(d => d.severity === 'confirmed');
   const reported = SHORTAGE_DISTRICTS.filter(d => d.severity === 'reported');
@@ -292,89 +476,207 @@ function ShortageTable({ language }: { language: Language }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-3">
-        <div className="rounded-xl border-2 border-red-500 bg-red-50 px-4 py-3 text-center">
+        <div className="rounded-xl border-2 border-red-500 bg-red-50 px-4 py-3 text-center min-w-24">
           <p className="text-2xl font-black text-red-700">{confirmed.length}</p>
-          <p className="text-xs font-semibold text-red-700">{bn ? 'জেলায় নিশ্চিত সংকট' : 'districts confirmed shortage'}</p>
+          <p className="text-xs font-semibold text-red-700">{bn ? 'নিশ্চিত সংকট' : 'confirmed shortage'}</p>
         </div>
-        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-center">
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-center min-w-24">
           <p className="text-2xl font-black text-amber-700">{reported.length}</p>
-          <p className="text-xs font-semibold text-amber-700">{bn ? 'জেলায় রিপোর্টকৃত সংকট' : 'districts reported shortage'}</p>
+          <p className="text-xs font-semibold text-amber-700">{bn ? 'রিপোর্টকৃত সংকট' : 'reported shortage'}</p>
+        </div>
+        <div className="rounded-xl border border-[#172724]/12 bg-white px-4 py-3 text-center min-w-24">
+          <p className="text-2xl font-black text-[#172724]">0%</p>
+          <p className="text-xs font-semibold text-[#172724]/70">{bn ? 'মৃতদের RIG পেয়েছেন' : 'of deaths received RIG'}</p>
         </div>
       </div>
 
-      <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 scrollbar-thin">
         {SHORTAGE_DISTRICTS.map(d => (
-          <div key={d.district + d.period}
-            className={`rounded-lg border px-3 py-2 text-xs ${
-              d.severity === 'confirmed'
-                ? 'border-red-200 bg-red-50'
-                : 'border-amber-200 bg-amber-50'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span className="font-bold text-[#172724]">{d.district}</span>
-                <span className="text-[#172724]/60 ml-1">({d.division})</span>
-                <p className="text-[#172724]/70 mt-0.5">{d.facility}</p>
-                <p className="text-[#172724]/60">{d.period}</p>
-              </div>
-              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                d.severity === 'confirmed' ? 'bg-red-200 text-red-900' : 'bg-amber-200 text-amber-900'
-              }`}>
-                {d.severity === 'confirmed' ? (bn ? 'নিশ্চিত' : 'confirmed') : (bn ? 'রিপোর্ট' : 'reported')}
-              </span>
+          <a key={d.district + d.period} href={d.source} target="_blank" rel="noreferrer"
+            className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs hover:opacity-80 transition-opacity ${
+              d.severity === 'confirmed' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'
+            }`}>
+            <div>
+              <span className="font-bold text-[#172724]">{d.district}</span>
+              <span className="text-[#172724]/50 ml-1">({d.division})</span>
+              <p className="text-[#172724]/70 mt-0.5">{d.facility}</p>
+              <p className="text-[#172724]/50">{d.period}</p>
             </div>
-          </div>
+            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+              d.severity === 'confirmed' ? 'bg-red-200 text-red-900' : 'bg-amber-200 text-amber-900'
+            }`}>
+              {d.severity === 'confirmed' ? (bn ? 'নিশ্চিত' : '✓') : (bn ? 'রিপোর্ট' : '!')}
+            </span>
+          </a>
         ))}
       </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   NEWS CARD
+───────────────────────────────────────────── */
+const TAG_STYLES: Record<NewsArticle['tag'], { bg: string; text: string; label: string; labelBn: string }> = {
+  shortage: { bg: 'bg-red-100', text: 'text-red-700', label: 'Shortage', labelBn: 'টিকা সংকট' },
+  deaths: { bg: 'bg-red-200', text: 'text-red-800', label: 'Deaths', labelBn: 'মৃত্যু' },
+  policy: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Policy', labelBn: 'নীতি' },
+  science: { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Science', labelBn: 'গবেষণা' },
+  alert: { bg: 'bg-amber-100', text: 'text-amber-700', label: 'Alert', labelBn: 'সতর্কতা' },
+};
+
+// Source initials for placeholder thumbnails
+const SOURCE_COLORS: Record<string, string> = {
+  'Prothom Alo': '#145B52',
+  'Dhaka Tribune': '#1D4ED8',
+  'The Daily Star': '#065F46',
+  'The Business Standard': '#92400E',
+  'Daily Ittefaq': '#7C3AED',
+  'Financial Express': '#B45309',
+  'Khaleej Times / AFP': '#374151',
+};
+
+function NewsCard({ article, language }: { article: NewsArticle; language: Language }) {
+  const bn = language === 'bn';
+  const tag = TAG_STYLES[article.tag];
+  const [imgError, setImgError] = useState(false);
+  const bgColor = SOURCE_COLORS[article.source] ?? '#374151';
+  const initial = article.source.split(' ')[0][0];
+
+  const dateFormatted = new Date(article.date + 'T00:00:00').toLocaleDateString(
+    bn ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }
+  );
+
+  return (
+    <a href={article.url} target="_blank" rel="noreferrer"
+      className="flex gap-3 rounded-xl border border-[#172724]/12 bg-white p-3 hover:border-[#145B52]/40 hover:shadow-sm transition-all group">
+      {/* Thumbnail */}
+      <div className="shrink-0 w-16 h-16 rounded-lg overflow-hidden">
+        {article.thumbnailUrl && !imgError ? (
+          <img src={article.thumbnailUrl} alt="" className="w-full h-full object-cover"
+            onError={() => setImgError(true)} loading="lazy" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-xl font-black text-white"
+            style={{ background: bgColor }}>
+            {initial}
+          </div>
+        )}
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${tag.bg} ${tag.text}`}>
+            {bn ? tag.labelBn : tag.label}
+          </span>
+          <span className="text-[10px] text-[#172724]/50 tabular-nums">{dateFormatted}</span>
+        </div>
+        <p className="text-xs font-bold text-[#172724] leading-snug line-clamp-2 group-hover:text-[#145B52] transition-colors">
+          {bn && article.titleBn ? article.titleBn : article.titleEn}
+        </p>
+        <p className="text-[10px] text-[#172724]/60 leading-snug line-clamp-2">{article.summaryEn}</p>
+        <p className="text-[10px] font-semibold text-[#172724]/40">{article.source} ↗</p>
+      </div>
+    </a>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   DEMOGRAPHICS DONUT — SVG
+───────────────────────────────────────────── */
+function DemographicsDonuts({ language }: { language: Language }) {
+  const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+
+  const donuts = [
+    { pct: KEY_STATS.maleSharePct, label: bn ? 'পুরুষ' : 'Male', color: TEAL, rest: bn ? 'নারী' : 'Female' },
+    { pct: KEY_STATS.childrenSharePct, label: bn ? 'শিশু ০–১৪ বছর' : 'Children 0–14', color: AMBER, rest: bn ? 'বড়রা' : 'Adults' },
+    { pct: KEY_STATS.pepCompletionRate, label: bn ? 'PEP কোর্স সম্পন্ন' : 'PEP course completed', color: RED, rest: bn ? 'ছেড়ে দেন' : 'Drop out' },
+  ];
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <h3 className="font-bold text-[#145B52] text-sm">
+        {bn ? 'কামড় শিকার ও চিকিৎসার পরিসংখ্যান' : 'Bite victim & treatment statistics'}
+      </h3>
+      <div className="flex flex-wrap gap-4 justify-center sm:justify-start">
+        {donuts.map((d) => {
+          const r = 32; const circ = 2 * Math.PI * r;
+          const dash = (d.pct / 100) * circ;
+          return (
+            <div key={d.label} className="flex flex-col items-center gap-2">
+              <svg width="80" height="80" viewBox="0 0 80 80">
+                <circle cx="40" cy="40" r={r} fill="none" stroke="#E5E7EB" strokeWidth="8" />
+                <circle cx="40" cy="40" r={r} fill="none" stroke={d.color} strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={circ}
+                  strokeDashoffset={inView ? circ - dash : circ}
+                  transform="rotate(-90 40 40)"
+                  style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.4,0,0.2,1) 0.2s' }}
+                />
+                <text x="40" y="44" textAnchor="middle" fontSize="13" fontWeight="800" fill={d.color}>
+                  {d.pct}%
+                </text>
+              </svg>
+              <p className="text-xs font-semibold text-[#172724] text-center max-w-20 leading-tight">{d.label}</p>
+            </div>
+          );
+        })}
+      </div>
       <p className="text-[11px] text-[#172724]/50">
-        {bn ? 'সূত্র: Daily Star, TBS, Financial Express, TOB News, Observer BD (২০২৫–২০২৬)' : 'Sources: Daily Star, TBS, Financial Express, TOB News, Observer BD (2025–2026)'}
+        {bn ? 'সূত্র: PMC12173383 (ময়মনসিংহ ২০২২–২০২৩); PMC13308319 (IDH ২০২৩)' : 'Sources: PMC12173383 (Mymensingh 2022–2023); PMC13308319 (IDH 2023)'}
       </p>
     </div>
   );
 }
 
-/* ── Main export ── */
+/* ─────────────────────────────────────────────
+   MAIN EXPORT
+───────────────────────────────────────────── */
 export function InsightsCharts({ language, onFindCare }: Props) {
   const bn = language === 'bn';
-  const [activeTab, setActiveTab] = useState<'deaths' | 'districts' | 'pep' | 'shortage' | 'animals'>('deaths');
+  const [activeTab, setActiveTab] = useState<'overview' | 'shortage' | 'animals' | 'global' | 'news'>('overview');
+  const { ref: statsRef, inView: statsInView } = useInView(0.2);
 
-  const tabs: { id: typeof activeTab; label: string }[] = [
-    { id: 'deaths', label: bn ? 'মৃত্যু প্রবণতা' : 'Deaths trend' },
-    { id: 'pep', label: bn ? 'রোগীর সংখ্যা' : 'Patient load' },
-    { id: 'districts', label: bn ? 'জেলাভিত্তিক' : 'By district' },
-    { id: 'shortage', label: bn ? 'টিকা সংকট' : 'Shortage map' },
-    { id: 'animals', label: bn ? 'প্রাণীর ধরন' : 'Animal type' },
+  const tabs: { id: typeof activeTab; label: string; emoji: string }[] = [
+    { id: 'overview', label: bn ? 'প্রবণতা' : 'Trends', emoji: '📈' },
+    { id: 'shortage', label: bn ? 'সংকট' : 'Shortage', emoji: '⚠' },
+    { id: 'animals', label: bn ? 'প্রাণী' : 'Animals', emoji: '🐾' },
+    { id: 'global', label: bn ? 'বৈশ্বিক' : 'Global', emoji: '🌏' },
+    { id: 'news', label: bn ? 'সংবাদ' : 'News', emoji: '📰' },
   ];
+
+  const useCallback_findCare = useCallback(() => onFindCare(), [onFindCare]);
 
   return (
     <div className="space-y-6">
 
-      {/* Key stats row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard
-          value={`${KEY_STATS.annualBitesSeeking.toLocaleString()}+`}
+      {/* Stat cards row — animated */}
+      <div ref={statsRef} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <StatCard active={statsInView}
+          value="400,000+"
+          numericValue={400000}
           label={bn ? 'জন/বছর PEP নেন' : 'people/year seek PEP'}
           sub={bn ? 'সরকারি হাসপাতালে' : 'at public facilities'}
           color={TEAL}
         />
-        <StatCard
-          value={`${KEY_STATS.pepCompletionRate}%`}
+        <StatCard active={statsInView}
+          value="17.1%"
           label={bn ? 'পুরো কোর্স সম্পন্ন করেন' : 'complete full PEP course'}
-          sub={bn ? 'শুধুমাত্র ১৭%' : 'Only 17% finish'}
+          sub={bn ? 'বাকি ৮৩% ঝুঁকিতে' : '83% drop out — at risk'}
           color={RED}
         />
-        <StatCard
-          value={`${KEY_STATS.rigReceivedByDeceased}%`}
-          label={bn ? 'মৃতদের মধ্যে RIG পেয়েছিলেন' : 'of rabies deaths received RIG'}
-          sub={bn ? '২৫৬ মৃত্যুর গবেষণায়' : '2013–2015 study of 256 deaths'}
+        <StatCard active={statsInView}
+          value="0%"
+          label={bn ? 'মৃতদের RIG পেয়েছিলেন' : 'of rabies deaths received RIG'}
+          sub={bn ? '২৫৬ মৃত্যু গবেষণা, ২০১৩–১৫' : 'Study of 256 deaths, 2013–15'}
           color={RED}
         />
-        <StatCard
-          value={`${KEY_STATS.drpccCount}`}
-          label={bn ? 'জেলা জলাতঙ্ক কেন্দ্র (DRPCC)' : 'district rabies centres (DRPCC)'}
-          sub={bn ? 'সব জেলা সদর হাসপাতালে' : 'one at every district hospital'}
-          color={TEAL}
+        <StatCard active={statsInView}
+          value={`৳${KEY_STATS.rigCostTaka.toLocaleString()}/vial`}
+          label={bn ? 'RIG-এর বাজারমূল্য' : 'RIG market price per vial'}
+          sub={bn ? `৬০ কেজি প্রাপ্তবয়স্কের জন্য ~৳${KEY_STATS.rigCostAdultFullDose.toLocaleString()}` : `~৳${KEY_STATS.rigCostAdultFullDose.toLocaleString()} for 60kg adult`}
+          color={AMBER}
         />
       </div>
 
@@ -382,86 +684,165 @@ export function InsightsCharts({ language, onFindCare }: Props) {
       <div className="rounded-xl border-2 border-red-400 bg-red-50 px-4 py-3 space-y-1">
         <p className="font-bold text-red-800 flex items-center gap-2">
           <span>⚠</span>
-          <span>{bn ? 'জাতীয় টিকা সংকট চলমান (২০২৪–২০২৬)' : 'Nationwide vaccine shortage ongoing (2024–2026)'}</span>
+          <span>{bn ? `জাতীয় টিকা সংকট চলমান — ${SHORTAGE_DISTRICTS.length}টি জেলায় নিশ্চিত বা রিপোর্টকৃত` : `Nationwide vaccine shortage — ${SHORTAGE_DISTRICTS.length} districts confirmed or reported`}</span>
         </p>
         <p className="text-sm text-red-700">
           {bn
-            ? `${SHORTAGE_DISTRICTS.length}টি জেলায় নিশ্চিত বা রিপোর্টকৃত টিকা সংকট। কারণ: ২০২৪ সালে সরকারি স্বাস্থ্য প্রকল্পের সমাপ্তিতে EPI সংগ্রহ ব্যাহত। যেকোনো হাসপাতালে যাওয়ার আগে ফোন করুন।`
-            : `${SHORTAGE_DISTRICTS.length} districts with confirmed or reported vaccine shortages. Root cause: EPI procurement disrupted after health sector programme ended July 2024. Call ahead before travelling to any facility.`}
+            ? 'কারণ: ২০২৪ সালে সরকারি স্বাস্থ্য প্রকল্প শেষ হওয়ায় EPI সংগ্রহ ব্যাহত। যেকোনো হাসপাতালে যাওয়ার আগে ফোন করুন।'
+            : 'Root cause: EPI procurement disrupted after health sector programme ended July 2024. Call before travelling to any facility.'}
         </p>
       </div>
 
       {/* Tabbed charts */}
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-1 border-b border-[#172724]/10 pb-0">
+        <div className="flex gap-1 overflow-x-auto pb-0 border-b border-[#172724]/10 scrollbar-none">
           {tabs.map(tab => (
             <button key={tab.id} type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-9 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors ${
+              className={`shrink-0 min-h-9 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'border-[#145B52] text-[#145B52] bg-[#145B52]/5'
                   : 'border-transparent text-[#172724]/60 hover:text-[#172724]'
               }`}
             >
-              {tab.label}
+              {tab.emoji} {tab.label}
             </button>
           ))}
         </div>
 
-        <div className="pt-2">
-          {activeTab === 'deaths' && (
-            <LineChart
-              language={language}
-              title={bn ? 'জলাতঙ্ক মৃত্যু, IDH ঢাকা (২০১০–২০২৫)' : 'Rabies deaths, IDH Dhaka (2010–2025)'}
-              source="https://en.prothomalo.com/bangladesh/2p8fyo5lmj"
-              annotation1={{ x: 2010, label: bn ? 'MDV শুরু' : 'MDV started' }}
-              annotation2={{ x: 2024, label: bn ? 'MDV বন্ধ' : 'MDV halted' }}
-            />
+        <div className="pt-1 space-y-8">
+
+          {activeTab === 'overview' && (
+            <>
+              <AnimatedLineChart
+                language={language}
+                title={bn ? 'জলাতঙ্ক মৃত্যু, IDH ঢাকা (২০১০–২০২৫)' : 'Rabies deaths, IDH Dhaka (2010–2025)'}
+                source="https://en.prothomalo.com/bangladesh/2p8fyo5lmj"
+                sourceLabel="Prothom Alo / IDH Dhaka"
+              />
+              <div className="border-t border-[#172724]/10 pt-6">
+                <PEPChart language={language} />
+              </div>
+              <div className="border-t border-[#172724]/10 pt-6">
+                <DemographicsDonuts language={language} />
+              </div>
+              <div className="border-t border-[#172724]/10 pt-6">
+                <SeasonalityBars language={language} />
+              </div>
+              {/* Programme status card */}
+              <div className="border-t border-[#172724]/10 pt-6 rounded-xl border border-[#172724]/12 bg-[#F7F5EF] p-4 space-y-3">
+                <h3 className="font-bold text-[#172724] text-sm">{bn ? 'জাতীয় জলাতঙ্ক নির্মূল কর্মসূচি' : 'National Rabies Elimination Programme'}</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'লক্ষ্য' : 'Target'}</p>
+                    <p className="font-bold text-[#145B52]">Zero by 2030</p>
+                    <p className="text-xs text-[#172724]/60">{bn ? 'WHO বৈশ্বিক' : 'WHO global goal'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'শীর্ষ কুকুর টিকা' : 'Peak dog vaccination'}</p>
+                    <p className="font-bold text-[#145B52]">{KEY_STATS.dogVaccinationPeak}% <span className="text-xs font-normal">(২০১৯)</span></p>
+                    <p className="text-xs text-[#172724]/60">{bn ? '~১৬ লাখ স্ট্রে কুকুর' : '~1.6M stray dogs nationally'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-red-500 uppercase">{bn ? 'বর্তমান অবস্থা' : 'Current status'}</p>
+                    <p className="font-bold text-red-700">{bn ? 'কর্মসূচি স্থগিত' : 'Programme halted'}</p>
+                    <p className="text-xs text-red-600">{bn ? '২০২৪ থেকে MDV বন্ধ' : 'MDV stopped 2024, deaths rising'}</p>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
-          {activeTab === 'pep' && <PEPVolumeChart language={language} />}
-          {activeTab === 'districts' && <DistrictBars language={language} />}
-          {activeTab === 'shortage' && <ShortageTable language={language} />}
+
+          {activeTab === 'shortage' && (
+            <>
+              <ShortagePanel language={language} />
+              <div className="border-t border-[#172724]/10 pt-6">
+                <AnimatedBars language={language} />
+              </div>
+            </>
+          )}
+
           {activeTab === 'animals' && (
-            <div className="space-y-6">
-              <AnimalShareChart language={language} />
-              <SeasonalityChart language={language} />
+            <>
+              <AnimalShareBars language={language} />
+              <div className="border-t border-[#172724]/10 pt-6">
+                <SeasonalityBars language={language} />
+              </div>
+              {/* Jackal alert */}
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-1">
+                <p className="font-bold text-amber-800">🦊 {bn ? 'শিয়াল আক্রমণ বাড়ছে' : 'Jackal attacks rising'}</p>
+                <p className="text-sm text-amber-700">
+                  {bn
+                    ? `বন্যা ও বন উজাড়ের কারণে শিয়াল লোকালয়ে ঢুকছে। সেপ্টেম্বর ২০২৪-এ মুন্সীগঞ্জ জেলা হাসপাতালে এক দিনে ${KEY_STATS.jackalCasesOneDayMunshiganj}টি শিয়ালের কামড়ের ঘটনা। দিনাজপুরেও একই দিনে ১২টি।`
+                    : `Floods and deforestation are driving jackals into villages. Munshiganj District Hospital treated ${KEY_STATS.jackalCasesOneDayMunshiganj} jackal bite cases in a single day in September 2024. Dinajpur: 12 in one day.`}
+                </p>
+                <a href="https://www.khaleejtimes.com/world/asia/habitat-loss-stokes-rabid-jackal-attacks-in-bangladesh"
+                  target="_blank" rel="noreferrer"
+                  className="text-xs text-amber-700 underline">Khaleej Times / AFP, Dec 2024 ↗</a>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'global' && (
+            <>
+              <RegionalChart language={language} />
+              <div className="border-t border-[#172724]/10 pt-6">
+                <div className="rounded-xl border border-[#172724]/12 bg-white p-4 space-y-3">
+                  <h3 className="font-bold text-[#145B52] text-sm">{bn ? 'RIG প্রাপ্যতার সংকট' : 'The RIG availability crisis'}</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'RIG কী?' : 'What is RIG?'}</p>
+                      <p className="text-sm text-[#172724]/80">
+                        {bn
+                          ? 'Rabies Immunoglobulin (RIG) ক্যাটাগরি III কামড়ে অবিলম্বে দিতে হয়। এটি ভাইরাসকে স্নায়ুতন্ত্রে পৌঁছানোর আগে নিরপেক্ষ করে।'
+                          : 'Rabies Immunoglobulin (RIG) must be given immediately for Category III exposures. It neutralises the virus before it reaches the nervous system.'}
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'বাংলাদেশে RIG' : 'RIG in Bangladesh'}</p>
+                      <div className="space-y-1 text-sm text-[#172724]/80">
+                        <p>• {bn ? `প্রতি ভায়াল: ৳${KEY_STATS.rigCostTaka}` : `৳${KEY_STATS.rigCostTaka}/vial (private market)`}</p>
+                        <p>• {bn ? `৬০ কেজি রোগীর পূর্ণ ডোজ: ~৳${KEY_STATS.rigCostAdultFullDose}` : `Full dose 60kg adult: ~৳${KEY_STATS.rigCostAdultFullDose}`}</p>
+                        <p className="text-red-700 font-semibold">• {bn ? '২০১৩–১৫ গবেষণায় ২৫৬ মৃত্যুর একজনও RIG পাননি' : '0 of 256 rabies deaths in 2013–15 study received RIG'}</p>
+                        <p>• {bn ? 'IDH ঢাকা ও BITID চট্টগ্রামে সরকারি RIG পাওয়া যায়' : 'Free RIG available at IDH Dhaka & BITID Chattogram only'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'news' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-[#172724] text-sm">
+                  {bn ? 'সাম্প্রতিক সংবাদ (২০২৪–২০২৬)' : 'Recent coverage (2024–2026)'}
+                </h3>
+                <div className="flex flex-wrap gap-1">
+                  {(['shortage', 'deaths', 'policy', 'science', 'alert'] as NewsArticle['tag'][]).map(tag => (
+                    <span key={tag} className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${TAG_STYLES[tag].bg} ${TAG_STYLES[tag].text}`}>
+                      {bn ? TAG_STYLES[tag].labelBn : TAG_STYLES[tag].label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-2">
+                {NEWS_ARTICLES.sort((a, b) => b.date.localeCompare(a.date)).map(article => (
+                  <NewsCard key={article.id} article={article} language={language} />
+                ))}
+              </div>
+              <p className="text-[11px] text-[#172724]/50">
+                {bn ? 'নিবন্ধগুলো তৃতীয় পক্ষের। BiteReady তাদের বিষয়বস্তুর জন্য দায়ী নয়।' : 'Articles are from third-party sources. BiteReady is not responsible for their content.'}
+              </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Programme status */}
-      <div className="rounded-xl border border-[#172724]/12 bg-[#F7F5EF] p-4 space-y-2">
-        <h3 className="font-bold text-[#172724] text-sm">
-          {bn ? 'জাতীয় জলাতঙ্ক নির্মূল কর্মসূচি' : 'National Rabies Elimination Programme'}
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-          <div className="space-y-0.5">
-            <p className="text-xs font-bold text-[#172724]/60">{bn ? 'লক্ষ্য' : 'Target'}</p>
-            <p className="font-semibold text-[#172724]">{bn ? 'Zero by 2030' : 'Zero by 2030'}</p>
-            <p className="text-xs text-[#172724]/70">{bn ? 'WHO বৈশ্বিক লক্ষ্যমাত্রা' : 'WHO global goal'}</p>
-          </div>
-          <div className="space-y-0.5">
-            <p className="text-xs font-bold text-[#172724]/60">{bn ? 'শীর্ষ কুকুর টিকা' : 'Peak dog vaccination'}</p>
-            <p className="font-semibold text-[#145B52]">{KEY_STATS.dogVaccinationPeak}% <span className="text-xs font-normal">(২০১৯)</span></p>
-            <p className="text-xs text-[#172724]/70">{bn ? '৬২৫,২০৮ কুকুর টিকাদান' : '625,208 dogs vaccinated'}</p>
-          </div>
-          <div className="space-y-0.5">
-            <p className="text-xs font-bold text-red-600">{bn ? 'বর্তমান অবস্থা' : 'Current status'}</p>
-            <p className="font-semibold text-red-700">{bn ? 'কর্মসূচি স্থগিত' : 'Programme halted'}</p>
-            <p className="text-xs text-red-600">{bn ? '২০২৪ থেকে MDV বন্ধ, মৃত্যু বাড়ছে' : 'MDV stopped 2024, deaths rising'}</p>
-          </div>
-        </div>
-        <p className="text-[11px] text-[#172724]/50">
-          {bn ? 'সূত্র: Prothom Alo (এপ্রিল ২০২৬) · Research Square preprint' : 'Sources: Prothom Alo (Apr 2026) · Research Square preprint'}
-          {' · '}
-          <a href="https://www.researchsquare.com/article/rs-3201454/v3" target="_blank" rel="noreferrer"
-            className="underline text-[#145B52]">{bn ? 'পূর্ণ গবেষণাপত্র' : 'Full paper'}</a>
-        </p>
-      </div>
-
-      <button type="button" onClick={onFindCare}
-        className="w-full min-h-12 rounded-xl bg-[#145B52] px-5 py-3 text-sm font-bold text-white hover:bg-[#0F463F]"
+      {/* Find care CTA */}
+      <button type="button" onClick={useCallback_findCare}
+        className="w-full min-h-12 rounded-xl bg-[#145B52] px-5 py-3 text-sm font-bold text-white hover:bg-[#0F463F] active:scale-95 transition-all"
       >
         {bn ? '📍 নিকটতম জলাতঙ্ক কেন্দ্র খুঁজুন' : '📍 Find your nearest rabies centre'}
       </button>
