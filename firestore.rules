@@ -228,6 +228,23 @@ service cloud.firestore {
       allow get: if true;
     }
 
+    // ── Live stats: WHO GHO deaths + OWID regional (written by Cloud Functions) ──
+    match /liveStats/{docId} {
+      allow get: if true;  // Public read — no PII, only aggregate epidemiological data
+      allow list: if true;
+      allow create, update, delete: if false; // Server-side only via admin SDK
+    }
+
+    // ── Live news feed (written by Cloud Function, public read, admin can flag) ──
+    match /news_feed/{articleId} {
+      allow get, list: if true; // Public read
+      // Admin can flag/restore (update status field only)
+      allow update: if isAdmin()
+        && incoming().keys().hasAll(['status'])
+        && incoming().status in ['live', 'flagged'];
+      allow create, delete: if false; // Server-side only
+    }
+
     // ── AI Shortage Queue (written by Cloud Function, reviewed by admin) ──
     match /shortages_queue/{docId} {
       // Public read of pending/confirmed signals (shown on Insights tab)

@@ -12,6 +12,15 @@ import {
   KEY_STATS,
   type NewsArticle,
 } from '../domain/insightsData';
+import {
+  fetchLiveWHODeaths,
+  fetchLiveOWID,
+  subscribeLiveNewsFeed,
+  flagNewsArticle,
+  type LiveDeathYear,
+  type LiveOWIDCountry,
+  type LiveNewsArticle,
+} from '../services/directoryStore';
 
 interface Props {
   language: Language;
@@ -94,18 +103,21 @@ function StatCard({ value, numericValue, label, sub, color = TEAL, active }: {
 /* ─────────────────────────────────────────────
    ANIMATED LINE CHART
 ───────────────────────────────────────────── */
-function AnimatedLineChart({ title, source, sourceLabel, language }: {
+function AnimatedLineChart({ title, source, sourceLabel, language, deathData }: {
   title: string; source: string; sourceLabel: string; language: Language;
+  deathData?: { year: number; deaths: number; low?: number|null; high?: number|null; source?: string; note?: string }[];
 }) {
   const bn = language === 'bn';
   const { ref, inView } = useInView(0.2);
   const [hover, setHover] = useState<number | null>(null);
 
+  const DATA = deathData ?? YEARLY_DEATHS;
+
   const W = 580; const H = 220; const PAD = { l: 44, r: 20, t: 32, b: 36 };
   const iW = W - PAD.l - PAD.r; const iH = H - PAD.t - PAD.b;
 
-  const years = YEARLY_DEATHS.map(d => d.year);
-  const deaths = YEARLY_DEATHS.map(d => d.deaths);
+  const years = DATA.map(d => d.year);
+  const deaths = DATA.map(d => d.deaths);
   const maxY = Math.max(...deaths) + 30;
   const minX = Math.min(...years); const maxX = Math.max(...years);
 
@@ -113,13 +125,13 @@ function AnimatedLineChart({ title, source, sourceLabel, language }: {
   const toY = (v: number) => PAD.t + (1 - v / maxY) * iH;
 
   // Build polyline string and get total length estimate for dash animation
-  const pts = YEARLY_DEATHS.map(d => `${toX(d.year)},${toY(d.deaths)}`).join(' ');
+  const pts = DATA.map(d => `${toX(d.year)},${toY(d.deaths)}`).join(' ');
   const area = `${PAD.l},${PAD.t + iH} ${pts} ${toX(maxX)},${PAD.t + iH}`;
 
   // Approximate path length for dasharray (sum of segment lengths)
-  const pathLen = YEARLY_DEATHS.reduce((acc, d, i) => {
+  const pathLen = DATA.reduce((acc, d, i) => {
     if (i === 0) return 0;
-    const prev = YEARLY_DEATHS[i - 1];
+    const prev = DATA[i - 1];
     const dx = toX(d.year) - toX(prev.year);
     const dy = toY(d.deaths) - toY(prev.deaths);
     return acc + Math.sqrt(dx * dx + dy * dy);
@@ -140,7 +152,7 @@ function AnimatedLineChart({ title, source, sourceLabel, language }: {
             </g>
           ))}
           {/* X labels */}
-          {YEARLY_DEATHS.filter((_, i) => i % 2 === 0).map(d => (
+          {DATA.filter((_, i) => i % 2 === 0).map(d => (
             <text key={d.year} x={toX(d.year)} y={H - 6} textAnchor="middle" fontSize="11" fill={GREY}>{d.year}</text>
           ))}
 
@@ -172,7 +184,7 @@ function AnimatedLineChart({ title, source, sourceLabel, language }: {
           </text>
 
           {/* Dots + tooltips — appear after line is drawn */}
-          {inView && YEARLY_DEATHS.map((d, i) => {
+          {inView && DATA.map((d, i) => {
             const isPartial = d.note?.includes('Partial') || d.note?.includes('partial');
             return (
               <g key={d.year} style={{ opacity: inView ? 1 : 0, transition: `opacity 0.3s ease ${0.1 + i * 0.08}s` }}
@@ -412,37 +424,49 @@ function PEPChart({ language }: { language: Language }) {
 /* ─────────────────────────────────────────────
    REGIONAL COMPARISON — animated bars
 ───────────────────────────────────────────── */
-function RegionalChart({ language }: { language: Language }) {
+function RegionalChart({ language, countries }: {
+  language: Language;
+  countries: { country: string; year: number; deaths: number; population_m: number; perMillion?: number; history?: {year:number; deaths:number}[] }[];
+}) {
   const bn = language === 'bn';
   const { ref, inView } = useInView(0.2);
-  const max = Math.max(...REGIONAL_COMPARISON.map(r => r.deaths));
-  // Per capita rate per 100k
-  const withRate = REGIONAL_COMPARISON.map(r => ({
+  const [hoverCountry, setHoverCountry] = useState<string | null>(null);
+  const max = Math.max(...countries.map(r => r.deaths), 1);
+  const withRate = countries.map(r => ({
     ...r,
-    ratePer100k: (r.deaths / r.population_m / 10).toFixed(3),
+    ratePer100k: ((r.deaths / r.population_m) / 10).toFixed(3),
   }));
+  const latestYear = Math.max(...countries.map(r => r.year));
 
   return (
     <div ref={ref} className="space-y-3">
+      <h3 className="font-bold text-[#145B52] text-sm">
+        {bn ? `আঞ্চলিক তুলনা (সর্বশেষ ${latestYear})` : `Regional comparison (latest ${latestYear})`}
+      </h3>
       <div className="flex flex-wrap gap-4">
         {/* Absolute deaths */}
         <div className="flex-1 min-w-48 space-y-2">
           <h4 className="text-xs font-bold text-[#172724]/70 uppercase tracking-wide">
             {bn ? 'বার্ষিক মৃত্যু (মোট)' : 'Annual deaths (total)'}
           </h4>
-          {REGIONAL_COMPARISON.map((r, i) => (
-            <div key={r.country} className="flex items-center gap-2">
-              <span className="w-20 shrink-0 text-xs text-[#172724]/70">{r.country}</span>
+          {[...countries].sort((a,b) => b.deaths - a.deaths).map((r, i) => (
+            <div key={r.country} className="flex items-center gap-2"
+              onMouseEnter={() => setHoverCountry(r.country)}
+              onMouseLeave={() => setHoverCountry(null)}>
+              <span className={`w-20 shrink-0 text-xs font-${r.country === 'Bangladesh' ? 'bold text-[#145B52]' : 'normal text-[#172724]/70'}`}>
+                {r.country}
+              </span>
               <div className="flex-1 bg-[#E5E7EB] rounded-full h-4 overflow-hidden">
-                <div className="h-4 rounded-full flex items-center pl-1.5"
+                <div className="h-4 rounded-full flex items-center pl-1.5 transition-all duration-200"
                   style={{
                     width: inView ? `${(r.deaths / max) * 100}%` : '0%',
-                    background: r.country === 'Bangladesh' ? TEAL : '#94A3B8',
-                    transition: `width 0.6s cubic-bezier(0.4,0,0.2,1) ${i * 80}ms`,
+                    background: r.country === 'Bangladesh' ? TEAL : (hoverCountry === r.country ? '#64748B' : '#94A3B8'),
+                    transition: `width 0.6s cubic-bezier(0.4,0,0.2,1) ${i * 80}ms, background 0.2s`,
                   }}>
                   <span className="text-[9px] font-bold text-white">{r.deaths}</span>
                 </div>
               </div>
+              <span className="text-[9px] text-[#172724]/40 tabular-nums">{r.year}</span>
             </div>
           ))}
         </div>
@@ -452,11 +476,13 @@ function RegionalChart({ language }: { language: Language }) {
           <h4 className="text-xs font-bold text-[#172724]/70 uppercase tracking-wide">
             {bn ? 'প্রতি ১ লাখে মৃত্যু' : 'Deaths per 100k population'}
           </h4>
-          {withRate.sort((a, b) => Number(b.ratePer100k) - Number(a.ratePer100k)).map((r, i) => {
+          {[...withRate].sort((a, b) => Number(b.ratePer100k) - Number(a.ratePer100k)).map((r, i) => {
             const maxRate = Math.max(...withRate.map(x => Number(x.ratePer100k)));
             return (
               <div key={r.country} className="flex items-center gap-2">
-                <span className="w-20 shrink-0 text-xs text-[#172724]/70">{r.country}</span>
+                <span className={`w-20 shrink-0 text-xs font-${r.country === 'Bangladesh' ? 'bold text-[#145B52]' : 'normal text-[#172724]/70'}`}>
+                  {r.country}
+                </span>
                 <div className="flex-1 bg-[#E5E7EB] rounded-full h-4 overflow-hidden">
                   <div className="h-4 rounded-full flex items-center pl-1.5"
                     style={{
@@ -472,8 +498,27 @@ function RegionalChart({ language }: { language: Language }) {
           })}
         </div>
       </div>
+
+      {/* Historical trend for hovered country — if live OWID data has history */}
+      {hoverCountry && withRate.find(r => r.country === hoverCountry)?.history?.length ? (
+        <div className="rounded-lg border border-[#172724]/10 bg-[#F7F5EF]/60 p-3 text-xs">
+          <p className="font-bold text-[#172724] mb-1">{hoverCountry} — {bn ? 'বার্ষিক মৃত্যু ইতিহাস' : 'annual deaths history'}</p>
+          <div className="flex flex-wrap gap-2">
+            {(withRate.find(r => r.country === hoverCountry)?.history ?? [])
+              .filter(h => h.year >= 2010)
+              .map(h => (
+                <span key={h.year} className="tabular-nums text-[#172724]/70">
+                  {h.year}: <strong>{h.deaths}</strong>
+                </span>
+              ))}
+          </div>
+        </div>
+      ) : null}
+
       <p className="text-[11px] text-[#172724]/50">
-        {bn ? 'সূত্র: worlddata.info (২০২৩–২০২৪)' : 'Source: worlddata.info (2023–2024)'}
+        {bn
+          ? 'সূত্র: Our World in Data / WHO GHO (স্বয়ংক্রিয় সাপ্তাহিক আপডেট)'
+          : 'Source: Our World in Data / WHO GHO (auto-updated weekly)'}
       </p>
     </div>
   );
@@ -652,6 +697,65 @@ export function InsightsCharts({ language, onFindCare }: Props) {
   const [activeTab, setActiveTab] = useState<'overview' | 'shortage' | 'animals' | 'global' | 'news'>('overview');
   const { ref: statsRef, inView: statsInView } = useInView(0.2);
 
+  // ── Live data from Firestore (falls back to static if not yet populated) ──
+  const [liveDeaths, setLiveDeaths] = useState<LiveDeathYear[] | null>(null);
+  const [liveDeathsSource, setLiveDeathsSource] = useState<string>('');
+  const [liveDeathsFetched, setLiveDeathsFetched] = useState<string>('');
+  const [liveRegional, setLiveRegional] = useState<LiveOWIDCountry[] | null>(null);
+  const [liveRegionalFetched, setLiveRegionalFetched] = useState<string>('');
+  const [liveNews, setLiveNews] = useState<LiveNewsArticle[] | null>(null);
+  const [liveDataLoading, setLiveDataLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLiveDataLoading(true);
+
+    // Fetch WHO deaths and OWID in parallel
+    Promise.all([fetchLiveWHODeaths(), fetchLiveOWID()]).then(([who, owid]) => {
+      if (cancelled) return;
+      if (who && who.years.length > 0) {
+        setLiveDeaths(who.years);
+        setLiveDeathsSource(who.sourceUrl);
+        setLiveDeathsFetched(who.fetchedDate);
+      }
+      if (owid && owid.countries.length > 0) {
+        setLiveRegional(owid.countries);
+        setLiveRegionalFetched(owid.fetchedDate);
+      }
+      setLiveDataLoading(false);
+    }).catch(() => { if (!cancelled) setLiveDataLoading(false); });
+
+    // Subscribe to live news feed (real-time)
+    const unsub = subscribeLiveNewsFeed((articles) => {
+      if (!cancelled) setLiveNews(articles);
+    });
+
+    return () => { cancelled = true; unsub(); };
+  }, []);
+
+  // Merge: use live WHO data if available, else static
+  const effectiveDeaths = liveDeaths ?? YEARLY_DEATHS.map(d => ({
+    year: d.year, deaths: d.deaths, low: null, high: null, source: d.source,
+  }));
+
+  // Effective regional: live OWID or static
+  const effectiveRegional = liveRegional ?? REGIONAL_COMPARISON.map(r => ({
+    country: r.country, year: r.year, deaths: r.deaths,
+    population_m: r.population_m,
+    perMillion: Math.round((r.deaths / r.population_m) * 10) / 10,
+    history: [],
+  }));
+
+  // Effective news: live if populated, else static NEWS_ARTICLES
+  const effectiveNews: (LiveNewsArticle | NewsArticle)[] = liveNews && liveNews.length > 0
+    ? liveNews
+    : NEWS_ARTICLES.map(a => ({
+        id: a.id, titleEn: a.titleEn, titleBn: a.titleBn ?? '',
+        source: a.source, date: a.date, url: a.url,
+        summaryEn: a.summaryEn, summaryBn: '',
+        tag: a.tag, detectedDate: a.date, status: 'live' as const,
+      }));
+
   const tabs: { id: typeof activeTab; label: string; emoji: string }[] = [
     { id: 'overview', label: bn ? 'প্রবণতা' : 'Trends', emoji: '📈' },
     { id: 'shortage', label: bn ? 'সংকট' : 'Shortage', emoji: '⚠' },
@@ -743,13 +847,25 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
           {activeTab === 'overview' && (
             <>
+              {/* Live data badge */}
+              {liveDeaths && (
+                <div className="flex items-center gap-2 text-xs text-[#145B52]">
+                  <span className="font-bold">● {bn ? 'লাইভ' : 'Live'}</span>
+                  <span className="text-[#172724]/50">
+                    {bn
+                      ? `WHO GHO + IDH ডেটা · ${liveDeathsFetched} আপডেট`
+                      : `WHO GHO + IDH data · updated ${liveDeathsFetched}`}
+                  </span>
+                </div>
+              )}
               {/* 2-col layout: deaths chart left, PEP chart right */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <AnimatedLineChart
                   language={language}
-                  title={bn ? 'জলাতঙ্ক মৃত্যু, IDH ঢাকা (২০১০–২০২৫)' : 'Rabies deaths, IDH Dhaka (2010–2025)'}
-                  source="https://en.prothomalo.com/bangladesh/2p8fyo5lmj"
-                  sourceLabel="Prothom Alo / IDH Dhaka"
+                  title={bn ? 'জলাতঙ্ক মৃত্যু (২০১০–বর্তমান)' : 'Rabies deaths (2010–present)'}
+                  source={liveDeathsSource || 'https://en.prothomalo.com/bangladesh/2p8fyo5lmj'}
+                  sourceLabel={liveDeaths ? 'WHO GHO NTD_RAB2 + IDH Dhaka' : 'Prothom Alo / IDH Dhaka'}
+                  deathData={effectiveDeaths}
                 />
                 <PEPChart language={language} />
               </div>
@@ -818,7 +934,16 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
           {activeTab === 'global' && (
             <>
-              <RegionalChart language={language} />
+              {/* Live OWID badge */}
+              {liveRegional && (
+                <div className="flex items-center gap-2 text-xs text-[#145B52]">
+                  <span className="font-bold">● {bn ? 'লাইভ' : 'Live'}</span>
+                  <span className="text-[#172724]/50">
+                    {bn ? `Our World in Data · ${liveRegionalFetched} আপডেট` : `Our World in Data · updated ${liveRegionalFetched}`}
+                  </span>
+                </div>
+              )}
+              <RegionalChart language={language} countries={effectiveRegional} />
               <div className="border-t border-[#172724]/10 pt-6">
                 <div className="rounded-xl border border-[#172724]/12 bg-white p-4 space-y-3">
                   <h3 className="font-bold text-[#145B52] text-sm">{bn ? 'RIG প্রাপ্যতার সংকট' : 'The RIG availability crisis'}</h3>
@@ -848,12 +973,23 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
           {activeTab === 'news' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-[#172724] text-sm">
-                  {bn ? 'সাম্প্রতিক সংবাদ (২০২৪–২০২৬)' : 'Recent coverage (2024–2026)'}
-                </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-[#172724] text-sm">
+                    {bn ? 'সাম্প্রতিক সংবাদ' : 'Recent coverage'}
+                  </h3>
+                  {liveNews && liveNews.length > 0 ? (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#145B52]/10 text-[#145B52]">
+                      {bn ? '● লাইভ' : '● Live'}
+                    </span>
+                  ) : liveDataLoading ? (
+                    <span className="text-[10px] text-[#172724]/40">{bn ? 'লোড হচ্ছে…' : 'Loading…'}</span>
+                  ) : (
+                    <span className="text-[10px] text-[#172724]/40">{bn ? '(সংরক্ষিত তথ্য)' : '(cached data)'}</span>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-1">
-                  {(['shortage', 'deaths', 'policy', 'science', 'alert'] as NewsArticle['tag'][]).map(tag => (
+                  {(['shortage', 'deaths', 'policy', 'science', 'alert'] as const).map(tag => (
                     <span key={tag} className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${TAG_STYLES[tag].bg} ${TAG_STYLES[tag].text}`}>
                       {bn ? TAG_STYLES[tag].labelBn : TAG_STYLES[tag].label}
                     </span>
@@ -862,12 +998,48 @@ export function InsightsCharts({ language, onFindCare }: Props) {
               </div>
               {/* 2-column news grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {NEWS_ARTICLES.sort((a, b) => b.date.localeCompare(a.date)).map(article => (
-                  <NewsCard key={article.id} article={article} language={language} />
-                ))}
+                {[...effectiveNews]
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .map(article => {
+                    const isLive = 'detectedDate' in article;
+                    return (
+                      <div key={article.id} className="relative group">
+                        <NewsCard
+                          article={{
+                            id: article.id,
+                            titleEn: article.titleEn,
+                            titleBn: (article as LiveNewsArticle).titleBn || (article as NewsArticle).titleBn,
+                            source: article.source,
+                            date: article.date,
+                            url: article.url,
+                            summaryEn: article.summaryEn,
+                            tag: article.tag,
+                          } as NewsArticle}
+                          language={language}
+                        />
+                        {/* Flag button for live articles — admin can review in dashboard */}
+                        {isLive && (
+                          <button
+                            type="button"
+                            onClick={() => void flagNewsArticle(article.id)}
+                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-1.5 py-0.5 rounded bg-[#172724]/10 text-[#172724]/50 hover:bg-red-100 hover:text-red-600"
+                            title="Flag for review"
+                          >
+                            ⚑
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
               <p className="text-[11px] text-[#172724]/50">
-                {bn ? 'নিবন্ধগুলো তৃতীয় পক্ষের। BiteReady তাদের বিষয়বস্তুর জন্য দায়ী নয়।' : 'Articles are from third-party sources. BiteReady is not responsible for their content.'}
+                {liveNews && liveNews.length > 0
+                  ? (bn
+                    ? 'এই সংবাদগুলো AI দ্বারা দৈনিক স্বয়ংক্রিয়ভাবে সংগ্রহ করা হচ্ছে। বিষয়বস্তু তৃতীয় পক্ষের।'
+                    : 'Articles fetched daily by AI from public sources. Content is from third-party publishers.')
+                  : (bn
+                    ? 'নিবন্ধগুলো তৃতীয় পক্ষের। BiteReady তাদের বিষয়বস্তুর জন্য দায়ী নয়।'
+                    : 'Articles are from third-party sources. BiteReady is not responsible for their content.')}
               </p>
             </div>
           )}

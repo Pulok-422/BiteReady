@@ -843,3 +843,138 @@ export async function fetchMonitorRuns(limit = 20): Promise<MonitorRun[]> {
     } as MonitorRun;
   });
 }
+
+// ─────────────────────────────────────────────────────────────
+// LIVE STATS — WHO GHO deaths + OWID regional data
+// Written by Cloud Functions, read here for InsightsCharts
+// ─────────────────────────────────────────────────────────────
+
+export interface LiveDeathYear {
+  year: number;
+  deaths: number;
+  low: number | null;
+  high: number | null;
+  source: string;
+}
+
+export interface LiveWHODeaths {
+  updatedAt: string;
+  fetchedDate: string;
+  sourceUrl: string;
+  years: LiveDeathYear[];
+}
+
+export interface LiveOWIDCountry {
+  country: string;
+  year: number;
+  deaths: number;
+  population_m: number;
+  perMillion: number;
+  history: { year: number; deaths: number }[];
+}
+
+export interface LiveOWIDData {
+  updatedAt: string;
+  fetchedDate: string;
+  sourceUrl: string;
+  countries: LiveOWIDCountry[];
+}
+
+export async function fetchLiveWHODeaths(): Promise<LiveWHODeaths | null> {
+  try {
+    const snap = await getDoc(doc(db, 'liveStats', 'whoDeaths'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      updatedAt: data.updatedAt instanceof Timestamp
+        ? data.updatedAt.toDate().toISOString() : (data.updatedAt ?? ''),
+      fetchedDate: data.fetchedDate ?? '',
+      sourceUrl: data.sourceUrl ?? '',
+      years: (data.years ?? []) as LiveDeathYear[],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLiveOWID(): Promise<LiveOWIDData | null> {
+  try {
+    const snap = await getDoc(doc(db, 'liveStats', 'owid'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      updatedAt: data.updatedAt instanceof Timestamp
+        ? data.updatedAt.toDate().toISOString() : (data.updatedAt ?? ''),
+      fetchedDate: data.fetchedDate ?? '',
+      sourceUrl: data.sourceUrl ?? '',
+      countries: (data.countries ?? []) as LiveOWIDCountry[],
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// LIVE NEWS FEED — written by fetchNewsArticles Cloud Function
+// ─────────────────────────────────────────────────────────────
+
+export interface LiveNewsArticle {
+  id: string;
+  titleEn: string;
+  titleBn: string;
+  source: string;
+  date: string;
+  url: string;
+  summaryEn: string;
+  summaryBn: string;
+  tag: 'shortage' | 'deaths' | 'policy' | 'science' | 'alert';
+  detectedDate: string;
+  status: 'live' | 'flagged';
+}
+
+export async function fetchLiveNewsFeed(limitCount = 20): Promise<LiveNewsArticle[]> {
+  try {
+    const q = query(
+      collection(db, 'news_feed'),
+      where('status', '==', 'live'),
+      orderBy('detectedDate', 'desc'),
+      orderBy('date', 'desc'),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.slice(0, limitCount).map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<LiveNewsArticle, 'id'>),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeLiveNewsFeed(
+  callback: (articles: LiveNewsArticle[]) => void,
+  limitCount = 20,
+): () => void {
+  const q = query(
+    collection(db, 'news_feed'),
+    where('status', '==', 'live'),
+    orderBy('detectedDate', 'desc'),
+    orderBy('date', 'desc'),
+  );
+  return onSnapshot(q, (snap) => {
+    const articles = snap.docs.slice(0, limitCount).map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<LiveNewsArticle, 'id'>),
+    }));
+    callback(articles);
+  }, () => callback([]));
+}
+
+/** Admin: flag a news article for review */
+export async function flagNewsArticle(id: string): Promise<void> {
+  await updateDoc(doc(db, 'news_feed', id), { status: 'flagged' });
+}
+
+/** Admin: restore a flagged article */
+export async function restoreNewsArticle(id: string): Promise<void> {
+  await updateDoc(doc(db, 'news_feed', id), { status: 'live' });
+}

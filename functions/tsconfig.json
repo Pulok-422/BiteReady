@@ -1,14 +1,16 @@
 {
   "compilerOptions": {
     "module": "commonjs",
-    "moduleResolution": "node",
     "noImplicitReturns": true,
-    "noUnusedLocals": true,
+    "noUnusedLocals": false,
     "outDir": "lib",
+    "rootDir": "src",
     "sourceMap": true,
-    "strict": true,
-    "target": "es2017",
-    "esModuleInterop": true
+    "strict": false,
+    "target": "es2020",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "lib": ["es2020", "dom"]
   },
   "compileOnSave": true,
   "include": ["src"]

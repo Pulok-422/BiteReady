@@ -2,17 +2,15 @@
  * BiteReady Cloud Functions
  *
  * Functions:
- * 1. shortageMonitor   – runs daily, uses Gemini + Google Search grounding
- *                        to detect rabies vaccine shortages in Bangladesh news,
- *                        writes signals to Firestore `shortages_queue` collection.
- * 2. recordPageView    – callable from the client to increment daily page-view
- *                        counters in `appMetrics/daily/{date}`.
- * 3. recordInstall     – callable from the client's PWA `beforeinstallprompt`
- *                        event to track PWA installs.
+ * 1. shortageMonitor   – daily cron: Gemini + Search grounding → shortage signals → shortages_queue
+ * 2. recordPageView    – callable: increment daily page-view counters
+ * 3. recordInstall     – callable: track PWA installs
+ * 4. fetchWHODeaths    – monthly cron: WHO GHO API → rabies deaths by year → liveStats/whoDeaths
+ * 5. fetchOWIDRegional – weekly cron: Our World in Data CSV → regional comparison → liveStats/owid
+ * 6. fetchNewsArticles – daily cron: Gemini + Search → structured news articles → news_feed collection
  *
- * Deploy:  cd functions && npm run deploy
- * Env var: Set GEMINI_API_KEY via:
- *   firebase functions:secrets:set GEMINI_API_KEY
+ * Deploy:  firebase deploy --only functions
+ * Secrets: firebase functions:secrets:set GEMINI_API_KEY
  */
 
 import * as admin from 'firebase-admin';
@@ -254,5 +252,381 @@ export const recordInstall = onCall(
     );
 
     return { ok: true };
+  },
+);
+
+// ─────────────────────────────────────────────────────────────
+// 4. WHO GHO DEATHS FETCHER — runs monthly on 1st at 02:00 UTC
+//    WHO GHO REST API: indicator NTD_RAB2 (reported rabies deaths)
+//    Writes to: liveStats/whoDeaths  { updatedAt, source, years: [{year, deaths, note}] }
+// ─────────────────────────────────────────────────────────────
+
+interface WHOGHOValue {
+  TimeDim: number;
+  NumericValue: number | null;
+  Low?: number | null;
+  High?: number | null;
+}
+
+interface WHOGHOResponse {
+  value: WHOGHOValue[];
+}
+
+export const fetchWHODeaths = onSchedule(
+  {
+    schedule: '0 2 1 * *',  // 1st of every month at 02:00 UTC
+    timeZone: 'UTC',
+    region: 'asia-south1',
+    memory: '256MiB',
+    timeoutSeconds: 120,
+  },
+  async () => {
+    console.log('[fetchWHODeaths] Fetching WHO GHO rabies deaths for Bangladesh…');
+
+    // WHO GHO Open Data API — no auth required
+    // NTD_RAB2 = "Number of reported human rabies deaths"
+    const url =
+      'https://ghoapi.azurewebsites.net/api/NTD_RAB2' +
+      "?$filter=SpatialDim eq 'BGD'" +
+      '&$orderby=TimeDim asc' +
+      '&$select=TimeDim,NumericValue,Low,High';
+
+    let raw: WHOGHOResponse;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) throw new Error(`WHO GHO HTTP ${res.status}`);
+      raw = (await res.json()) as WHOGHOResponse;
+    } catch (err) {
+      console.error('[fetchWHODeaths] Fetch failed:', err);
+      await db.doc('monitorRuns/whoDeaths').set(
+        { status: 'ERROR', error: String(err), updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+      return;
+    }
+
+    if (!Array.isArray(raw.value) || raw.value.length === 0) {
+      console.warn('[fetchWHODeaths] Empty response from WHO GHO.');
+      return;
+    }
+
+    // Filter to 2010-present (MDV era), exclude nulls
+    const years = raw.value
+      .filter((v) => v.TimeDim >= 2010 && v.NumericValue !== null)
+      .map((v) => ({
+        year: v.TimeDim,
+        deaths: Math.round(v.NumericValue!),
+        low: v.Low != null ? Math.round(v.Low) : null,
+        high: v.High != null ? Math.round(v.High) : null,
+        source: 'WHO GHO NTD_RAB2',
+      }))
+      .sort((a, b) => a.year - b.year);
+
+    // Also include IDH/Prothom Alo figures for years where WHO hasn't published yet
+    // These supplement (not replace) the WHO data for recent years
+    const IDH_SUPPLEMENT: Record<number, { deaths: number; note: string }> = {
+      2023: { deaths: 42,  note: 'IDH Dhaka (Prothom Alo 2026-04-21)' },
+      2024: { deaths: 58,  note: 'IDH Dhaka — MDV halted (Prothom Alo 2026-04-21)' },
+      2025: { deaths: 59,  note: 'IDH Dhaka (Prothom Alo 2026-04-21)' },
+      2026: { deaths: 25,  note: 'IDH Dhaka partial — 25 by mid-May 2026 (Daily Star)' },
+    };
+
+    const whoYears = new Set(years.map((y) => y.year));
+    const supplemented = [...years];
+    for (const [yearStr, val] of Object.entries(IDH_SUPPLEMENT)) {
+      const year = Number(yearStr);
+      if (!whoYears.has(year)) {
+        supplemented.push({
+          year,
+          deaths: val.deaths,
+          low: null,
+          high: null,
+          source: val.note,
+        });
+      }
+    }
+    supplemented.sort((a, b) => a.year - b.year);
+
+    await db.doc('liveStats/whoDeaths').set({
+      updatedAt: FieldValue.serverTimestamp(),
+      fetchedDate: new Date().toISOString().slice(0, 10),
+      sourceUrl: 'https://ghoapi.azurewebsites.net/api/NTD_RAB2?$filter=SpatialDim eq \'BGD\'',
+      countryCode: 'BGD',
+      indicator: 'NTD_RAB2',
+      years: supplemented,
+    });
+
+    console.log(`[fetchWHODeaths] Saved ${supplemented.length} year records to liveStats/whoDeaths.`);
+  },
+);
+
+// ─────────────────────────────────────────────────────────────
+// 5. OWID REGIONAL FETCHER — runs weekly on Sunday at 03:00 UTC
+//    Our World in Data CSV: global reported rabies deaths
+//    Writes to: liveStats/owid  { updatedAt, countries: [{country, year, deaths, population_m}] }
+// ─────────────────────────────────────────────────────────────
+
+export const fetchOWIDRegional = onSchedule(
+  {
+    schedule: '0 3 * * 0',  // Sunday at 03:00 UTC
+    timeZone: 'UTC',
+    region: 'asia-south1',
+    memory: '256MiB',
+    timeoutSeconds: 120,
+  },
+  async () => {
+    console.log('[fetchOWIDRegional] Fetching OWID rabies deaths CSV…');
+
+    // Our World in Data — Grapher data export (no auth required)
+    const csvUrl =
+      'https://ourworldindata.org/grapher/reported-rabies-deaths.csv?tab=chart&country=BGD~IND~MMR~PHL~LKA~NPL';
+
+    let csvText: string;
+    try {
+      const res = await fetch(csvUrl, {
+        signal: AbortSignal.timeout(30_000),
+        headers: { 'User-Agent': 'BiteReady-DataPipeline/1.0 (public health app; contact hasibulahmedpulok@gmail.com)' },
+      });
+      if (!res.ok) throw new Error(`OWID HTTP ${res.status}`);
+      csvText = await res.text();
+    } catch (err) {
+      console.error('[fetchOWIDRegional] Fetch failed:', err);
+      await db.doc('monitorRuns/owid').set(
+        { status: 'ERROR', error: String(err), updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+      return;
+    }
+
+    // Parse CSV: Entity, Code, Year, Reported deaths from rabies
+    const TARGET_COUNTRIES: Record<string, { name: string; population_m: number }> = {
+      'Bangladesh':  { name: 'Bangladesh',  population_m: 173  },
+      'India':       { name: 'India',       population_m: 1428 },
+      'Myanmar':     { name: 'Myanmar',     population_m: 54   },
+      'Philippines': { name: 'Philippines', population_m: 115  },
+      'Sri Lanka':   { name: 'Sri Lanka',   population_m: 22   },
+      'Nepal':       { name: 'Nepal',       population_m: 30   },
+    };
+
+    const lines = csvText.split('\n').filter((l) => l.trim());
+    if (lines.length < 2) {
+      console.warn('[fetchOWIDRegional] CSV too short — possibly blocked or changed format.');
+      return;
+    }
+
+    // Track latest year per country
+    const latest: Record<string, { year: number; deaths: number; population_m: number }> = {};
+    // Also track full history per country
+    const history: Record<string, { year: number; deaths: number }[]> = {};
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',');
+      if (cols.length < 4) continue;
+      const entity = cols[0].trim().replace(/^"|"$/g, '');
+      const year = parseInt(cols[2].trim(), 10);
+      const deaths = parseFloat(cols[3].trim());
+
+      if (!TARGET_COUNTRIES[entity] || isNaN(year) || isNaN(deaths)) continue;
+
+      const info = TARGET_COUNTRIES[entity];
+      if (!latest[entity] || year > latest[entity].year) {
+        latest[entity] = { year, deaths: Math.round(deaths), population_m: info.population_m };
+      }
+      if (!history[entity]) history[entity] = [];
+      history[entity].push({ year, deaths: Math.round(deaths) });
+    }
+
+    const countries = Object.entries(latest).map(([country, data]) => ({
+      country,
+      year: data.year,
+      deaths: data.deaths,
+      population_m: data.population_m,
+      perMillion: Math.round((data.deaths / data.population_m) * 10) / 10,
+      history: (history[country] ?? []).sort((a, b) => a.year - b.year),
+    }));
+
+    if (countries.length === 0) {
+      console.warn('[fetchOWIDRegional] No matching country data found in CSV.');
+      return;
+    }
+
+    await db.doc('liveStats/owid').set({
+      updatedAt: FieldValue.serverTimestamp(),
+      fetchedDate: new Date().toISOString().slice(0, 10),
+      sourceUrl: csvUrl,
+      countries,
+    });
+
+    console.log(`[fetchOWIDRegional] Saved ${countries.length} countries to liveStats/owid.`);
+  },
+);
+
+// ─────────────────────────────────────────────────────────────
+// 6. NEWS ARTICLE FETCHER — runs daily at 01:00 UTC (07:00 BDT)
+//    Gemini + Google Search grounding → structured news articles
+//    Writes to: news_feed/{id}  — public read, keeps last 60 days
+// ─────────────────────────────────────────────────────────────
+
+interface LiveNewsArticle {
+  titleEn: string;
+  titleBn: string;
+  source: string;
+  date: string;
+  url: string;
+  summaryEn: string;
+  summaryBn: string;
+  tag: 'shortage' | 'deaths' | 'policy' | 'science' | 'alert';
+  detectedAt: admin.firestore.FieldValue;
+  status: 'live' | 'flagged';
+}
+
+interface NewsExtractionResult {
+  articles: Omit<LiveNewsArticle, 'detectedAt' | 'status'>[];
+  search_date: string;
+  articles_reviewed: number;
+}
+
+export const fetchNewsArticles = onSchedule(
+  {
+    schedule: '0 1 * * *',  // 01:00 UTC = 07:00 BDT daily
+    timeZone: 'UTC',
+    secrets: [GEMINI_API_KEY],
+    region: 'asia-south1',
+    memory: '512MiB',
+    timeoutSeconds: 300,
+  },
+  async () => {
+    console.log('[fetchNewsArticles] Starting daily news extraction…');
+
+    const apiKey = GEMINI_API_KEY.value();
+    if (!apiKey) {
+      console.error('[fetchNewsArticles] GEMINI_API_KEY not set. Skipping.');
+      return;
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const today = new Date().toISOString().slice(0, 10);
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
+
+    const prompt = `
+You are a public-health journalist. Search for recent news articles (last 7 days, since ${cutoff})
+about rabies in Bangladesh. Include: vaccine shortages, deaths, policy updates, dog vaccination,
+jackal/bat attacks, hospital situations, government responses, and scientific findings.
+
+Search queries:
+- "Bangladesh rabies 2026" (English)
+- "জলাতঙ্ক বাংলাদেশ ২০২৬" (Bangla)
+- "rabies vaccine Bangladesh hospital" (English)
+- "Bangladesh dog bite rabies death" (English)
+- "জলাতঙ্ক টিকা হাসপাতাল বাংলাদেশ" (Bangla)
+- "rabies jackal bat Bangladesh" (English)
+
+For each article found, return a structured entry. Only include articles with a real URL.
+Translate titles and summaries if the original is in Bangla.
+
+Tags: shortage (vaccine/RIG unavailable), deaths (reported fatalities), policy (government action/programme),
+science (research/study/data), alert (animal attack surge, jackal/bat/unusual).
+
+Return ONLY valid JSON — no markdown, no explanation:
+{
+  "articles": [
+    {
+      "titleEn": "English headline",
+      "titleBn": "বাংলা শিরোনাম (translate if needed)",
+      "source": "Publication name e.g. Prothom Alo",
+      "date": "YYYY-MM-DD",
+      "url": "full article URL",
+      "summaryEn": "2-3 sentence factual summary in English with key numbers",
+      "summaryBn": "2-3 বাক্যে বাংলায় সারসংক্ষেপ",
+      "tag": "shortage|deaths|policy|science|alert"
+    }
+  ],
+  "search_date": "${today}",
+  "articles_reviewed": <number>
+}
+
+If no articles found: { "articles": [], "search_date": "${today}", "articles_reviewed": 0 }
+`.trim();
+
+    let result: NewsExtractionResult;
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          temperature: 0.1,
+        },
+      });
+
+      const raw = response.text?.trim() ?? '';
+      const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+      result = JSON.parse(cleaned) as NewsExtractionResult;
+    } catch (err) {
+      console.error('[fetchNewsArticles] Gemini call or parse failed:', err);
+      await db.collection('monitorRuns').add({
+        type: 'news',
+        date: today,
+        status: 'ERROR',
+        error: String(err),
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      return;
+    }
+
+    const { articles, articles_reviewed } = result;
+    console.log(`[fetchNewsArticles] Extracted ${articles.length} articles from ${articles_reviewed} reviewed.`);
+
+    // Write each article — dedup by URL
+    let saved = 0;
+    for (const article of articles) {
+      if (!article.url || !article.titleEn) continue;
+
+      // Check URL dedup
+      const existing = await db
+        .collection('news_feed')
+        .where('url', '==', article.url)
+        .limit(1)
+        .get();
+
+      if (!existing.empty) {
+        console.log(`[fetchNewsArticles] Dedup: skipping ${article.url}`);
+        continue;
+      }
+
+      await db.collection('news_feed').add({
+        ...article,
+        detectedAt: FieldValue.serverTimestamp(),
+        detectedDate: today,
+        status: 'live', // show immediately; admin can flag later
+      } as LiveNewsArticle);
+      saved++;
+    }
+
+    // Prune articles older than 60 days
+    const pruneDate = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
+    const old = await db
+      .collection('news_feed')
+      .where('detectedDate', '<', pruneDate)
+      .limit(50)
+      .get();
+    const pruneBatch = db.batch();
+    old.docs.forEach((d) => pruneBatch.delete(d.ref));
+    if (!old.empty) await pruneBatch.commit();
+
+    // Log run
+    await db.collection('monitorRuns').add({
+      type: 'news',
+      date: today,
+      status: 'OK',
+      articlesFound: articles.length,
+      articlesSaved: saved,
+      articlesReviewed: articles_reviewed,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    console.log(`[fetchNewsArticles] Done. Saved ${saved}, pruned ${old.size} old articles.`);
   },
 );
