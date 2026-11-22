@@ -880,7 +880,38 @@ export interface LiveOWIDData {
   countries: LiveOWIDCountry[];
 }
 
+interface LiveDataFile {
+  whoDeaths: { years: LiveDeathYear[]; fetchedDate: string; sourceUrl: string };
+  owid: { countries: LiveOWIDCountry[]; fetchedDate: string; sourceUrl: string };
+  generatedAt: string;
+}
+
+/** Fetches /live-data.json — written by GitHub Actions, served as a static file */
+async function fetchLiveDataFile(): Promise<LiveDataFile | null> {
+  try {
+    const res = await fetch('/live-data.json', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json() as LiveDataFile;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLiveWHODeaths(): Promise<LiveWHODeaths | null> {
+  // Primary: static JSON file updated by GitHub Actions (no Firestore / no Blaze needed)
+  try {
+    const file = await fetchLiveDataFile();
+    if (file?.whoDeaths?.years?.length) {
+      return {
+        updatedAt: file.generatedAt ?? '',
+        fetchedDate: file.whoDeaths.fetchedDate ?? '',
+        sourceUrl: file.whoDeaths.sourceUrl ?? '',
+        years: file.whoDeaths.years,
+      };
+    }
+  } catch { /* fall through to Firestore */ }
+
+  // Fallback: Firestore (only if Blaze is active)
   try {
     const snap = await getDoc(doc(db, 'liveStats', 'whoDeaths'));
     if (!snap.exists()) return null;
@@ -898,6 +929,20 @@ export async function fetchLiveWHODeaths(): Promise<LiveWHODeaths | null> {
 }
 
 export async function fetchLiveOWID(): Promise<LiveOWIDData | null> {
+  // Primary: static JSON file updated by GitHub Actions
+  try {
+    const file = await fetchLiveDataFile();
+    if (file?.owid?.countries?.length) {
+      return {
+        updatedAt: file.generatedAt ?? '',
+        fetchedDate: file.owid.fetchedDate ?? '',
+        sourceUrl: file.owid.sourceUrl ?? '',
+        countries: file.owid.countries,
+      };
+    }
+  } catch { /* fall through to Firestore */ }
+
+  // Fallback: Firestore (only if Blaze is active)
   try {
     const snap = await getDoc(doc(db, 'liveStats', 'owid'));
     if (!snap.exists()) return null;
