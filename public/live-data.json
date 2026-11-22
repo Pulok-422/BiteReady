@@ -1,13 +1,449 @@
 {
   "whoDeaths": {
-    "years": [],
-    "fetchedDate": "",
-    "sourceUrl": ""
+    "years": [
+      {
+        "year": 2015,
+        "deaths": 83,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2016,
+        "deaths": 66,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2017,
+        "deaths": 80,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2018,
+        "deaths": 57,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2019,
+        "deaths": 57,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2020,
+        "deaths": 26,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2021,
+        "deaths": 40,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2022,
+        "deaths": 45,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2023,
+        "deaths": 47,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2024,
+        "deaths": 56,
+        "low": null,
+        "high": null,
+        "source": "WHO GHO via Our World in Data"
+      },
+      {
+        "year": 2025,
+        "deaths": 59,
+        "low": null,
+        "high": null,
+        "source": "IDH Dhaka (Prothom Alo Apr 2026)"
+      },
+      {
+        "year": 2026,
+        "deaths": 25,
+        "low": null,
+        "high": null,
+        "source": "IDH partial — 25 by mid-May 2026 (Daily Star)"
+      }
+    ],
+    "fetchedDate": "2026-11-22",
+    "sourceUrl": "https://ourworldindata.org/grapher/reported-rabies-deaths.csv?v=1&csvType=full&useColumnShortNames=false"
   },
   "owid": {
-    "countries": [],
-    "fetchedDate": "",
-    "sourceUrl": ""
+    "countries": [
+      {
+        "country": "Bangladesh",
+        "year": 2024,
+        "deaths": 56,
+        "population_m": 173,
+        "perMillion": 0.3,
+        "history": [
+          {
+            "year": 2015,
+            "deaths": 83
+          },
+          {
+            "year": 2016,
+            "deaths": 66
+          },
+          {
+            "year": 2017,
+            "deaths": 80
+          },
+          {
+            "year": 2018,
+            "deaths": 57
+          },
+          {
+            "year": 2019,
+            "deaths": 57
+          },
+          {
+            "year": 2020,
+            "deaths": 26
+          },
+          {
+            "year": 2021,
+            "deaths": 40
+          },
+          {
+            "year": 2022,
+            "deaths": 45
+          },
+          {
+            "year": 2023,
+            "deaths": 47
+          },
+          {
+            "year": 2024,
+            "deaths": 56
+          }
+        ]
+      },
+      {
+        "country": "India",
+        "year": 2023,
+        "deaths": 395,
+        "population_m": 1428,
+        "perMillion": 0.3,
+        "history": [
+          {
+            "year": 2015,
+            "deaths": 971
+          },
+          {
+            "year": 2016,
+            "deaths": 1005
+          },
+          {
+            "year": 2017,
+            "deaths": 994
+          },
+          {
+            "year": 2018,
+            "deaths": 364
+          },
+          {
+            "year": 2019,
+            "deaths": 247
+          },
+          {
+            "year": 2020,
+            "deaths": 245
+          },
+          {
+            "year": 2021,
+            "deaths": 202
+          },
+          {
+            "year": 2022,
+            "deaths": 289
+          },
+          {
+            "year": 2023,
+            "deaths": 395
+          }
+        ]
+      },
+      {
+        "country": "Myanmar",
+        "year": 2024,
+        "deaths": 82,
+        "population_m": 54,
+        "perMillion": 1.5,
+        "history": [
+          {
+            "year": 2010,
+            "deaths": 215
+          },
+          {
+            "year": 2011,
+            "deaths": 242
+          },
+          {
+            "year": 2012,
+            "deaths": 179
+          },
+          {
+            "year": 2013,
+            "deaths": 176
+          },
+          {
+            "year": 2014,
+            "deaths": 122
+          },
+          {
+            "year": 2015,
+            "deaths": 103
+          },
+          {
+            "year": 2016,
+            "deaths": 62
+          },
+          {
+            "year": 2017,
+            "deaths": 6
+          },
+          {
+            "year": 2018,
+            "deaths": 71
+          },
+          {
+            "year": 2019,
+            "deaths": 69
+          },
+          {
+            "year": 2020,
+            "deaths": 53
+          },
+          {
+            "year": 2021,
+            "deaths": 20
+          },
+          {
+            "year": 2022,
+            "deaths": 55
+          },
+          {
+            "year": 2023,
+            "deaths": 53
+          },
+          {
+            "year": 2024,
+            "deaths": 82
+          }
+        ]
+      },
+      {
+        "country": "Nepal",
+        "year": 2024,
+        "deaths": 14,
+        "population_m": 30,
+        "perMillion": 0.5,
+        "history": [
+          {
+            "year": 2015,
+            "deaths": 13
+          },
+          {
+            "year": 2016,
+            "deaths": 6
+          },
+          {
+            "year": 2017,
+            "deaths": 8
+          },
+          {
+            "year": 2018,
+            "deaths": 32
+          },
+          {
+            "year": 2019,
+            "deaths": 18
+          },
+          {
+            "year": 2020,
+            "deaths": 15
+          },
+          {
+            "year": 2021,
+            "deaths": 18
+          },
+          {
+            "year": 2022,
+            "deaths": 13
+          },
+          {
+            "year": 2023,
+            "deaths": 10
+          },
+          {
+            "year": 2024,
+            "deaths": 14
+          }
+        ]
+      },
+      {
+        "country": "Philippines",
+        "year": 2024,
+        "deaths": 425,
+        "population_m": 115,
+        "perMillion": 3.7,
+        "history": [
+          {
+            "year": 2010,
+            "deaths": 299
+          },
+          {
+            "year": 2011,
+            "deaths": 229
+          },
+          {
+            "year": 2012,
+            "deaths": 213
+          },
+          {
+            "year": 2013,
+            "deaths": 205
+          },
+          {
+            "year": 2014,
+            "deaths": 236
+          },
+          {
+            "year": 2015,
+            "deaths": 217
+          },
+          {
+            "year": 2016,
+            "deaths": 209
+          },
+          {
+            "year": 2017,
+            "deaths": 261
+          },
+          {
+            "year": 2018,
+            "deaths": 321
+          },
+          {
+            "year": 2019,
+            "deaths": 307
+          },
+          {
+            "year": 2020,
+            "deaths": 235
+          },
+          {
+            "year": 2021,
+            "deaths": 282
+          },
+          {
+            "year": 2022,
+            "deaths": 284
+          },
+          {
+            "year": 2023,
+            "deaths": 400
+          },
+          {
+            "year": 2024,
+            "deaths": 425
+          }
+        ]
+      },
+      {
+        "country": "Sri Lanka",
+        "year": 2024,
+        "deaths": 20,
+        "population_m": 22,
+        "perMillion": 0.9,
+        "history": [
+          {
+            "year": 2010,
+            "deaths": 49
+          },
+          {
+            "year": 2011,
+            "deaths": 41
+          },
+          {
+            "year": 2012,
+            "deaths": 38
+          },
+          {
+            "year": 2013,
+            "deaths": 28
+          },
+          {
+            "year": 2014,
+            "deaths": 19
+          },
+          {
+            "year": 2015,
+            "deaths": 28
+          },
+          {
+            "year": 2016,
+            "deaths": 24
+          },
+          {
+            "year": 2017,
+            "deaths": 23
+          },
+          {
+            "year": 2018,
+            "deaths": 25
+          },
+          {
+            "year": 2019,
+            "deaths": 26
+          },
+          {
+            "year": 2020,
+            "deaths": 31
+          },
+          {
+            "year": 2021,
+            "deaths": 25
+          },
+          {
+            "year": 2022,
+            "deaths": 27
+          },
+          {
+            "year": 2023,
+            "deaths": 16
+          },
+          {
+            "year": 2024,
+            "deaths": 20
+          }
+        ]
+      }
+    ],
+    "fetchedDate": "2026-11-22",
+    "sourceUrl": "https://ourworldindata.org/grapher/reported-rabies-deaths.csv?v=1&csvType=full&useColumnShortNames=false"
   },
-  "generatedAt": ""
+  "generatedAt": "2026-11-22T07:58:28.498Z"
 }
