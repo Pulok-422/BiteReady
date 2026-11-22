@@ -20,75 +20,111 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Fetch WHO GHO Bangladesh rabies deaths
+      - name: Fetch OWID rabies deaths CSV (WHO data via OWID)
         run: |
           node -e "
           const https = require('https');
-          const url = 'https://ghoapi.azurewebsites.net/api/NTD_RAB2?\$filter=SpatialDim eq \'BGD\'&\$orderby=TimeDim asc&\$select=TimeDim,NumericValue,Low,High';
-          https.get(url, { headers: { 'Accept': 'application/json' } }, (res) => {
-            let data = '';
-            res.on('data', c => data += c);
-            res.on('end', () => {
-              const json = JSON.parse(data);
-              const years = (json.value || [])
-                .filter(v => v.TimeDim >= 2010 && v.NumericValue !== null)
-                .map(v => ({ year: v.TimeDim, deaths: Math.round(v.NumericValue), low: v.Low != null ? Math.round(v.Low) : null, high: v.High != null ? Math.round(v.High) : null, source: 'WHO GHO NTD_RAB2' }))
-                .sort((a, b) => a.year - b.year);
-              const IDH = { 2023: { deaths: 42, note: 'IDH Dhaka (Prothom Alo 2026-04-21)' }, 2024: { deaths: 58, note: 'IDH Dhaka MDV halted' }, 2025: { deaths: 59, note: 'IDH Dhaka (Prothom Alo 2026-04-21)' }, 2026: { deaths: 25, note: 'IDH partial — 25 by mid-May 2026' } };
-              const whoYears = new Set(years.map(y => y.year));
-              for (const [yr, val] of Object.entries(IDH)) { const year = Number(yr); if (!whoYears.has(year)) years.push({ year, deaths: val.deaths, low: null, high: null, source: val.note }); }
-              years.sort((a, b) => a.year - b.year);
-              require('fs').writeFileSync('/tmp/who-deaths.json', JSON.stringify({ years, fetchedDate: new Date().toISOString().slice(0,10), source: url }, null, 2));
-              console.log('WHO: fetched', years.length, 'year records');
-            });
-          }).on('error', e => { console.error('WHO fetch failed:', e.message); process.exit(1); });
-          "
+          const fs = require('fs');
 
-      - name: Fetch OWID regional comparison data
-        run: |
-          node -e "
-          const https = require('https');
-          const COUNTRIES = { 'Bangladesh': { population_m: 173 }, 'India': { population_m: 1428 }, 'Myanmar': { population_m: 54 }, 'Philippines': { population_m: 115 }, 'Sri Lanka': { population_m: 22 }, 'Nepal': { population_m: 30 } };
-          const url = 'https://ourworldindata.org/grapher/reported-rabies-deaths.csv?tab=chart&country=BGD~IND~MMR~PHL~LKA~NPL';
-          https.get(url, { headers: { 'User-Agent': 'BiteReady-DataPipeline/1.0', 'Accept': 'text/csv' } }, (res) => {
-            if (res.statusCode === 301 || res.statusCode === 302) { console.log('Redirect:', res.headers.location); require('fs').writeFileSync('/tmp/owid-regional.json', JSON.stringify({ countries: [], fetchedDate: new Date().toISOString().slice(0,10), source: url })); return; }
-            let data = '';
-            res.on('data', c => data += c);
-            res.on('end', () => {
-              const lines = data.split('\n').filter(l => l.trim());
-              const latest = {}; const history = {};
-              for (let i = 1; i < lines.length; i++) {
-                const cols = lines[i].split(','); if (cols.length < 4) continue;
-                const entity = cols[0].trim().replace(/^\"|\"$/g, ''); const year = parseInt(cols[2].trim(), 10); const deaths = parseFloat(cols[3].trim());
-                if (!COUNTRIES[entity] || isNaN(year) || isNaN(deaths)) continue;
+          const COUNTRIES = {
+            'Bangladesh':  { population_m: 173  },
+            'India':       { population_m: 1428 },
+            'Myanmar':     { population_m: 54   },
+            'Philippines': { population_m: 115  },
+            'Sri Lanka':   { population_m: 22   },
+            'Nepal':       { population_m: 30   },
+          };
+
+          // Full dataset CSV — includes all countries and all years
+          const url = 'https://ourworldindata.org/grapher/reported-rabies-deaths.csv?v=1&csvType=full&useColumnShortNames=false';
+
+          function fetch(u, cb) {
+            https.get(u, { headers: { 'User-Agent': 'BiteReady-DataPipeline/1.0 (public health app)', 'Accept': 'text/csv' } }, (res) => {
+              if (res.statusCode === 301 || res.statusCode === 302) {
+                console.log('Redirecting to:', res.headers.location);
+                return fetch(res.headers.location, cb);
+              }
+              let data = '';
+              res.on('data', c => data += c);
+              res.on('end', () => cb(null, data));
+            }).on('error', cb);
+          }
+
+          fetch(url, (err, csv) => {
+            if (err) { console.error('Fetch failed:', err.message); process.exit(1); }
+
+            const lines = csv.split('\n').filter(l => l.trim());
+            console.log('CSV lines:', lines.length, '| Header:', lines[0]);
+
+            const latest = {}; const history = {};
+            const bdHistory = [];
+
+            for (let i = 1; i < lines.length; i++) {
+              const cols = lines[i].split(',');
+              if (cols.length < 4) continue;
+              const entity = cols[0].trim().replace(/^\"|\"$/g, '');
+              const year = parseInt(cols[2].trim(), 10);
+              const deaths = parseFloat(cols[3].trim());
+              if (isNaN(year) || isNaN(deaths) || deaths < 0) continue;
+
+              // Bangladesh deaths (all years from 2010)
+              if (entity === 'Bangladesh' && year >= 2010) {
+                bdHistory.push({ year, deaths: Math.round(deaths), low: null, high: null, source: 'WHO GHO via Our World in Data' });
+              }
+
+              // Regional comparison countries
+              if (COUNTRIES[entity]) {
                 if (!latest[entity] || year > latest[entity].year) latest[entity] = { year, deaths: Math.round(deaths) };
                 if (!history[entity]) history[entity] = [];
-                history[entity].push({ year, deaths: Math.round(deaths) });
+                if (year >= 2000) history[entity].push({ year, deaths: Math.round(deaths) });
               }
-              const countries = Object.entries(latest).map(([country, d]) => ({ country, year: d.year, deaths: d.deaths, population_m: COUNTRIES[country].population_m, perMillion: Math.round((d.deaths / COUNTRIES[country].population_m) * 10) / 10, history: (history[country] || []).filter(h => h.year >= 2000).sort((a,b) => a.year - b.year) }));
-              require('fs').writeFileSync('/tmp/owid-regional.json', JSON.stringify({ countries, fetchedDate: new Date().toISOString().slice(0,10), source: url }, null, 2));
-              console.log('OWID: fetched', countries.length, 'countries');
-            });
-          }).on('error', e => { console.error('OWID fetch failed:', e.message); process.exit(1); });
-          "
+            }
 
-      - name: Merge into live-data.json
-        run: |
-          node -e "
-          const fs = require('fs');
-          let whoData = { years: [], fetchedDate: '', source: '' };
-          let owidData = { countries: [], fetchedDate: '', source: '' };
-          try { whoData = JSON.parse(fs.readFileSync('/tmp/who-deaths.json', 'utf8')); } catch(e) { console.warn('WHO missing'); }
-          try { owidData = JSON.parse(fs.readFileSync('/tmp/owid-regional.json', 'utf8')); } catch(e) { console.warn('OWID missing'); }
-          let existing = { whoDeaths: {}, owid: {} };
-          try { existing = JSON.parse(fs.readFileSync('public/live-data.json', 'utf8')); } catch(e) {}
-          const merged = {
-            whoDeaths: whoData.years.length > 0 ? { years: whoData.years, fetchedDate: whoData.fetchedDate, sourceUrl: whoData.source } : existing.whoDeaths,
-            owid: owidData.countries.length > 0 ? { countries: owidData.countries, fetchedDate: owidData.fetchedDate, sourceUrl: owidData.source } : existing.owid,
-            generatedAt: new Date().toISOString()
-          };
-          fs.writeFileSync('public/live-data.json', JSON.stringify(merged, null, 2));
-          console.log('WHO years:', merged.whoDeaths.years?.length ?? 0, '| OWID countries:', merged.owid.countries?.length ?? 0);
+            // Sort Bangladesh history
+            bdHistory.sort((a, b) => a.year - b.year);
+
+            // Supplement with IDH/Prothom Alo for years OWID hasn't published yet
+            const IDH = {
+              2024: { deaths: 58, note: 'IDH Dhaka — MDV halted (Prothom Alo Apr 2026)' },
+              2025: { deaths: 59, note: 'IDH Dhaka (Prothom Alo Apr 2026)' },
+              2026: { deaths: 25, note: 'IDH partial — 25 by mid-May 2026 (Daily Star)' },
+            };
+            const owidYears = new Set(bdHistory.map(y => y.year));
+            for (const [yr, val] of Object.entries(IDH)) {
+              const year = Number(yr);
+              if (!owidYears.has(year)) bdHistory.push({ year, deaths: val.deaths, low: null, high: null, source: val.note });
+            }
+            bdHistory.sort((a, b) => a.year - b.year);
+
+            // Build regional comparison
+            const countries = Object.entries(latest).map(([country, d]) => ({
+              country, year: d.year, deaths: d.deaths,
+              population_m: COUNTRIES[country].population_m,
+              perMillion: Math.round((d.deaths / COUNTRIES[country].population_m) * 10) / 10,
+              history: (history[country] || []).sort((a, b) => a.year - b.year),
+            }));
+
+            // Read existing to preserve any half that may have been missing
+            let existing = { whoDeaths: {}, owid: {} };
+            try { existing = JSON.parse(fs.readFileSync('public/live-data.json', 'utf8')); } catch(e) {}
+
+            const merged = {
+              whoDeaths: bdHistory.length > 0 ? {
+                years: bdHistory,
+                fetchedDate: new Date().toISOString().slice(0,10),
+                sourceUrl: url,
+              } : existing.whoDeaths,
+              owid: countries.length > 0 ? {
+                countries,
+                fetchedDate: new Date().toISOString().slice(0,10),
+                sourceUrl: url,
+              } : existing.owid,
+              generatedAt: new Date().toISOString(),
+            };
+
+            fs.writeFileSync('public/live-data.json', JSON.stringify(merged, null, 2));
+            console.log('Done. BD years:', merged.whoDeaths.years?.length ?? 0, '| Countries:', merged.owid.countries?.length ?? 0);
+          });
           "
 
       - name: Commit and push live-data.json
