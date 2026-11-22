@@ -172,29 +172,43 @@ function AnimatedLineChart({ title, source, sourceLabel, language }: {
           </text>
 
           {/* Dots + tooltips — appear after line is drawn */}
-          {inView && YEARLY_DEATHS.map((d, i) => (
-            <g key={d.year} style={{ opacity: inView ? 1 : 0, transition: `opacity 0.3s ease ${0.1 + i * 0.08}s` }}
-              onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-              <circle cx={toX(d.year)} cy={toY(d.deaths)} r={hover === i ? 7 : 5}
-                fill={hover === i ? TEAL : 'white'} stroke={TEAL} strokeWidth="2"
-                style={{ cursor: 'pointer', transition: 'r 0.15s' }} />
-              {hover === i && (
-                <g>
-                  <rect x={toX(d.year) - 32} y={toY(d.deaths) - 36} width="64" height="24" rx="5" fill="#172724" fillOpacity="0.92" />
-                  <text x={toX(d.year)} y={toY(d.deaths) - 19} textAnchor="middle" fontSize="11" fill="white" fontWeight="700">
-                    {d.year}: {d.deaths} {bn ? 'মৃত্যু' : 'deaths'}
-                  </text>
-                  {d.note && <text x={toX(d.year)} y={toY(d.deaths) - 7} textAnchor="middle" fontSize="9" fill="#94a3b8">{d.note}</text>}
-                </g>
-              )}
-            </g>
-          ))}
+          {inView && YEARLY_DEATHS.map((d, i) => {
+            const isPartial = d.note?.includes('Partial') || d.note?.includes('partial');
+            return (
+              <g key={d.year} style={{ opacity: inView ? 1 : 0, transition: `opacity 0.3s ease ${0.1 + i * 0.08}s` }}
+                onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <circle cx={toX(d.year)} cy={toY(d.deaths)} r={hover === i ? 7 : 5}
+                  fill={hover === i ? (isPartial ? AMBER : TEAL) : 'white'}
+                  stroke={isPartial ? AMBER : TEAL} strokeWidth={isPartial ? 2 : 2}
+                  strokeDasharray={isPartial ? '3,2' : undefined}
+                  style={{ cursor: 'pointer', transition: 'r 0.15s' }} />
+                {hover === i && (
+                  <g>
+                    <rect x={toX(d.year) - 42} y={toY(d.deaths) - 44} width="84" height={d.note ? 36 : 24} rx="5" fill="#172724" fillOpacity="0.92" />
+                    <text x={toX(d.year)} y={toY(d.deaths) - 27} textAnchor="middle" fontSize="11" fill="white" fontWeight="700">
+                      {d.year}: {d.deaths}{isPartial ? '*' : ''} {bn ? 'মৃত্যু' : 'deaths'}
+                    </text>
+                    {d.note && <text x={toX(d.year)} y={toY(d.deaths) - 13} textAnchor="middle" fontSize="9" fill="#94a3b8">{isPartial ? (bn ? '* আংশিক তথ্য' : '* partial data') : d.note}</text>}
+                  </g>
+                )}
+              </g>
+            );
+          })}
         </svg>
+      </div>
+      {/* 2026 pace alert */}
+      <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-800 flex items-start gap-2">
+        <span className="shrink-0 font-bold">⚡</span>
+        <span>
+          {bn
+            ? `২০২৬ সালের হিসাব: মার্চ পর্যন্ত ১৯ মৃত্যু, মে পর্যন্ত ২৫ — পুরো বছর ধরলে ২০২৫-কে ছাড়িয়ে যেতে পারে। (সূত্র: Prothom Alo, Daily Star)`
+            : `2026 pace: 19 deaths by 17 Mar, 25 by mid-May — on track to exceed 2025's full-year total of 59. (Prothom Alo / Daily Star May 2026)`}
+        </span>
       </div>
       <p className="text-[11px] text-[#172724]/50">
         {bn ? 'সূত্র:' : 'Source:'}{' '}
         <a href={source} target="_blank" rel="noreferrer" className="underline text-[#145B52]">{sourceLabel}</a>
-        {bn ? ' · IDH ঢাকার তথ্য মাত্র (জাতীয় সংখ্যা আরো বেশি)' : ' · IDH Dhaka data only (national figure is higher)'}
+        {bn ? ' · IDH ঢাকার তথ্য মাত্র (জাতীয় সংখ্যা আরো বেশি) · ২০২৬ আংশিক (ড্যাশড বিন্দু)' : ' · IDH Dhaka data only (national figure is higher) · 2026 partial (dashed dot)'}
       </p>
     </div>
   );
@@ -651,19 +665,20 @@ export function InsightsCharts({ language, onFindCare }: Props) {
   return (
     <div className="space-y-6">
 
-      {/* Stat cards row — animated */}
+      {/* Stat cards row — animated, updated with 2026 data */}
       <div ref={statsRef} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatCard active={statsInView}
-          value="400,000+"
-          numericValue={400000}
-          label={bn ? 'জন/বছর PEP নেন' : 'people/year seek PEP'}
-          sub={bn ? 'সরকারি হাসপাতালে' : 'at public facilities'}
+          value="146,243"
+          numericValue={146243}
+          label={bn ? 'IDH ঢাকায় PEP রোগী (২০২৫)' : 'IDH Dhaka PEP patients (2025)'}
+          sub={bn ? 'জাতীয় সংখ্যা ৪–৬ লাখ' : 'National est. 400,000–600,000/yr'}
           color={TEAL}
         />
         <StatCard active={statsInView}
-          value="17.1%"
-          label={bn ? 'পুরো কোর্স সম্পন্ন করেন' : 'complete full PEP course'}
-          sub={bn ? 'বাকি ৮৩% ঝুঁকিতে' : '83% drop out — at risk'}
+          value="59"
+          numericValue={59}
+          label={bn ? 'IDH মৃত্যু ২০২৫' : 'IDH deaths 2025'}
+          sub={bn ? '২০২৩-এর ৪২ থেকে বৃদ্ধি পেয়েছে' : 'Up from 42 in 2023 — rising since MDV halt'}
           color={RED}
         />
         <StatCard active={statsInView}
@@ -673,23 +688,31 @@ export function InsightsCharts({ language, onFindCare }: Props) {
           color={RED}
         />
         <StatCard active={statsInView}
-          value={`৳${KEY_STATS.rigCostTaka.toLocaleString()}/vial`}
-          label={bn ? 'RIG-এর বাজারমূল্য' : 'RIG market price per vial'}
-          sub={bn ? `৬০ কেজি প্রাপ্তবয়স্কের জন্য ~৳${KEY_STATS.rigCostAdultFullDose.toLocaleString()}` : `~৳${KEY_STATS.rigCostAdultFullDose.toLocaleString()} for 60kg adult`}
+          value={`৳${KEY_STATS.privatePEPCostTaka}/dose`}
+          label={bn ? 'ব্যক্তিগত খরচে PEP ডোজ' : 'Private PEP cost per dose'}
+          sub={bn ? 'সরকারি সংকটে হাসপাতাল রোগী ফেরাচ্ছে' : 'Govt hospitals turning patients away'}
           color={AMBER}
         />
       </div>
 
-      {/* Shortage banner */}
+      {/* Shortage banner — updated Jun 2026 */}
       <div className="rounded-xl border-2 border-red-400 bg-red-50 px-4 py-3 space-y-1">
         <p className="font-bold text-red-800 flex items-center gap-2">
           <span>⚠</span>
-          <span>{bn ? `জাতীয় টিকা সংকট চলমান — ${SHORTAGE_DISTRICTS.length}টি জেলায় নিশ্চিত বা রিপোর্টকৃত` : `Nationwide vaccine shortage — ${SHORTAGE_DISTRICTS.length} districts confirmed or reported`}</span>
+          <span>{bn
+            ? `জাতীয় টিকা সংকট — ${SHORTAGE_DISTRICTS.length}টি জেলায় নিশ্চিত বা রিপোর্টকৃত`
+            : `Nationwide vaccine shortage — ${SHORTAGE_DISTRICTS.length} districts confirmed or reported`}
+          </span>
         </p>
         <p className="text-sm text-red-700">
           {bn
-            ? 'কারণ: ২০২৪ সালে সরকারি স্বাস্থ্য প্রকল্প শেষ হওয়ায় EPI সংগ্রহ ব্যাহত। যেকোনো হাসপাতালে যাওয়ার আগে ফোন করুন।'
-            : 'Root cause: EPI procurement disrupted after health sector programme ended July 2024. Call before travelling to any facility.'}
+            ? 'কারণ: ২০২৪ সালে EPI সংগ্রহ বিঘ্নিত। জুন ২০২৬-এ সংসদে মন্ত্রী বলেছেন স্টক পুনরুদ্ধার হয়েছে — তবু যাওয়ার আগে ফোন করুন।'
+            : 'EPI procurement disrupted Aug 2025. Health Minister told parliament Jun 2026 that stocks are restored — still call ahead before travelling.'}
+        </p>
+        <p className="text-xs text-red-600">
+          {bn
+            ? `সরকার ২০ লাখ টিকা আমদানির উদ্যোগ নিয়েছে (BSS, জুন ২০২৬)`
+            : `Govt approved import of 2 million doses (BSS, Jun 2026) — distribution ongoing`}
         </p>
       </div>
 
@@ -753,7 +776,7 @@ export function InsightsCharts({ language, onFindCare }: Props) {
                     <div>
                       <p className="text-xs font-bold text-red-500 uppercase">{bn ? 'বর্তমান অবস্থা' : 'Current status'}</p>
                       <p className="font-bold text-red-700">{bn ? 'কর্মসূচি স্থগিত' : 'Programme halted'}</p>
-                      <p className="text-xs text-red-600">{bn ? '২০২৪ থেকে MDV বন্ধ' : 'MDV stopped 2024, deaths rising'}</p>
+                      <p className="text-xs text-red-600">{bn ? '২০২৫: ৫৯, মে ২০২৬ পর্যন্ত ইতোমধ্যে ২৫' : '59 in 2025 · 25 by May 2026 (partial)'}</p>
                     </div>
                   </div>
                 </div>
