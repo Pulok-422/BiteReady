@@ -695,58 +695,66 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
       {/* Tabbed charts */}
       <div className="space-y-4">
-        <div className="flex gap-1 overflow-x-auto pb-0 border-b border-[#172724]/10 scrollbar-none">
+        {/* Text-only tabs with animated underline — no emoji noise */}
+        <div className="flex gap-0 overflow-x-auto border-b border-[#172724]/10 scrollbar-none">
           {tabs.map(tab => (
             <button key={tab.id} type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 min-h-9 px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors whitespace-nowrap ${
+              className={`shrink-0 min-h-10 px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap relative ${
                 activeTab === tab.id
-                  ? 'border-[#145B52] text-[#145B52] bg-[#145B52]/5'
-                  : 'border-transparent text-[#172724]/60 hover:text-[#172724]'
+                  ? 'text-[#145B52]'
+                  : 'text-[#172724]/50 hover:text-[#172724]/80'
               }`}
             >
-              {tab.emoji} {tab.label}
+              {tab.label}
+              {activeTab === tab.id && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#145B52] rounded-t" style={{
+                  animation: 'slideInRight 0.2s ease both'
+                }} />
+              )}
             </button>
           ))}
         </div>
 
-        <div className="pt-1 space-y-8">
+        <div className="pt-2 space-y-8">
 
           {activeTab === 'overview' && (
             <>
-              <AnimatedLineChart
-                language={language}
-                title={bn ? 'জলাতঙ্ক মৃত্যু, IDH ঢাকা (২০১০–২০২৫)' : 'Rabies deaths, IDH Dhaka (2010–2025)'}
-                source="https://en.prothomalo.com/bangladesh/2p8fyo5lmj"
-                sourceLabel="Prothom Alo / IDH Dhaka"
-              />
-              <div className="border-t border-[#172724]/10 pt-6">
+              {/* 2-col layout: deaths chart left, PEP chart right */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <AnimatedLineChart
+                  language={language}
+                  title={bn ? 'জলাতঙ্ক মৃত্যু, IDH ঢাকা (২০১০–২০২৫)' : 'Rabies deaths, IDH Dhaka (2010–2025)'}
+                  source="https://en.prothomalo.com/bangladesh/2p8fyo5lmj"
+                  sourceLabel="Prothom Alo / IDH Dhaka"
+                />
                 <PEPChart language={language} />
               </div>
-              <div className="border-t border-[#172724]/10 pt-6">
+              {/* 2-col: demographics left, seasonality right */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-[#172724]/10 pt-6">
                 <DemographicsDonuts language={language} />
-              </div>
-              <div className="border-t border-[#172724]/10 pt-6">
                 <SeasonalityBars language={language} />
               </div>
-              {/* Programme status card */}
-              <div className="border-t border-[#172724]/10 pt-6 rounded-xl border border-[#172724]/12 bg-[#F7F5EF] p-4 space-y-3">
-                <h3 className="font-bold text-[#172724] text-sm">{bn ? 'জাতীয় জলাতঙ্ক নির্মূল কর্মসূচি' : 'National Rabies Elimination Programme'}</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'লক্ষ্য' : 'Target'}</p>
-                    <p className="font-bold text-[#145B52]">Zero by 2030</p>
-                    <p className="text-xs text-[#172724]/60">{bn ? 'WHO বৈশ্বিক' : 'WHO global goal'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'শীর্ষ কুকুর টিকা' : 'Peak dog vaccination'}</p>
-                    <p className="font-bold text-[#145B52]">{KEY_STATS.dogVaccinationPeak}% <span className="text-xs font-normal">(২০১৯)</span></p>
-                    <p className="text-xs text-[#172724]/60">{bn ? '~১৬ লাখ স্ট্রে কুকুর' : '~1.6M stray dogs nationally'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-red-500 uppercase">{bn ? 'বর্তমান অবস্থা' : 'Current status'}</p>
-                    <p className="font-bold text-red-700">{bn ? 'কর্মসূচি স্থগিত' : 'Programme halted'}</p>
-                    <p className="text-xs text-red-600">{bn ? '২০২৪ থেকে MDV বন্ধ' : 'MDV stopped 2024, deaths rising'}</p>
+              {/* Programme status card — full width */}
+              <div className="border-t border-[#172724]/10 pt-6">
+                <div className="rounded-xl border border-[#172724]/12 bg-[#F7F5EF] p-4 space-y-3">
+                  <h3 className="font-bold text-[#172724] text-sm">{bn ? 'জাতীয় জলাতঙ্ক নির্মূল কর্মসূচি' : 'National Rabies Elimination Programme'}</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'লক্ষ্য' : 'Target'}</p>
+                      <p className="font-bold text-[#145B52]">Zero by 2030</p>
+                      <p className="text-xs text-[#172724]/60">{bn ? 'WHO বৈশ্বিক' : 'WHO global goal'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#172724]/50 uppercase">{bn ? 'শীর্ষ কুকুর টিকা' : 'Peak dog vaccination'}</p>
+                      <p className="font-bold text-[#145B52]">{KEY_STATS.dogVaccinationPeak}% <span className="text-xs font-normal">(২০১৯)</span></p>
+                      <p className="text-xs text-[#172724]/60">{bn ? '~১৬ লাখ স্ট্রে কুকুর' : '~1.6M stray dogs nationally'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-red-500 uppercase">{bn ? 'বর্তমান অবস্থা' : 'Current status'}</p>
+                      <p className="font-bold text-red-700">{bn ? 'কর্মসূচি স্থগিত' : 'Programme halted'}</p>
+                      <p className="text-xs text-red-600">{bn ? '২০২৪ থেকে MDV বন্ধ' : 'MDV stopped 2024, deaths rising'}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -755,8 +763,9 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
           {activeTab === 'shortage' && (
             <>
-              <ShortagePanel language={language} />
-              <div className="border-t border-[#172724]/10 pt-6">
+              {/* 2-col: shortage map left, district bars right */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <ShortagePanel language={language} />
                 <AnimatedBars language={language} />
               </div>
             </>
@@ -764,11 +773,12 @@ export function InsightsCharts({ language, onFindCare }: Props) {
 
           {activeTab === 'animals' && (
             <>
-              <AnimalShareBars language={language} />
-              <div className="border-t border-[#172724]/10 pt-6">
+              {/* 2-col: animal shares left, seasonality right */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <AnimalShareBars language={language} />
                 <SeasonalityBars language={language} />
               </div>
-              {/* Jackal alert */}
+              {/* Jackal alert — full width */}
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-1">
                 <p className="font-bold text-amber-800">🦊 {bn ? 'শিয়াল আক্রমণ বাড়ছে' : 'Jackal attacks rising'}</p>
                 <p className="text-sm text-amber-700">
@@ -814,7 +824,7 @@ export function InsightsCharts({ language, onFindCare }: Props) {
           )}
 
           {activeTab === 'news' && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-[#172724] text-sm">
                   {bn ? 'সাম্প্রতিক সংবাদ (২০২৪–২০২৬)' : 'Recent coverage (2024–2026)'}
@@ -827,7 +837,8 @@ export function InsightsCharts({ language, onFindCare }: Props) {
                   ))}
                 </div>
               </div>
-              <div className="space-y-2">
+              {/* 2-column news grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {NEWS_ARTICLES.sort((a, b) => b.date.localeCompare(a.date)).map(article => (
                   <NewsCard key={article.id} article={article} language={language} />
                 ))}

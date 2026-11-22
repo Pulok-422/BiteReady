@@ -546,38 +546,16 @@ export default function App() {
             {t.brand}
           </button>
 
-          <div
-            role="group"
-            aria-label={t.languageGroupLabel}
-            className="lg:order-last inline-flex rounded-lg border border-[#172724]/20 bg-[#F7F5EF] p-0.5"
+          {/* Single pill language toggle — shows the OTHER language */}
+          <button
+            type="button"
+            lang={language === 'bn' ? 'en' : 'bn'}
+            aria-label={language === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}
+            onClick={() => setLanguage(language === 'bn' ? 'en' : 'bn')}
+            className="lg:order-last min-h-9 rounded-full border border-[#172724]/25 bg-white px-3.5 py-1.5 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8 transition-colors whitespace-nowrap shadow-sm"
           >
-            <button
-              type="button"
-              lang="bn"
-              aria-pressed={language === 'bn'}
-              onClick={() => setLanguage('bn')}
-              className={`min-h-11 rounded-md px-3 text-sm font-semibold transition-colors whitespace-nowrap ${
-                language === 'bn'
-                  ? 'bg-[#145B52] text-white'
-                  : 'text-[#172724] hover:bg-[#172724]/5'
-              }`}
-            >
-              বাংলা
-            </button>
-            <button
-              type="button"
-              lang="en"
-              aria-pressed={language === 'en'}
-              onClick={() => setLanguage('en')}
-              className={`min-h-11 rounded-md px-3 text-sm font-semibold transition-colors whitespace-nowrap ${
-                language === 'en'
-                  ? 'bg-[#145B52] text-white'
-                  : 'text-[#172724] hover:bg-[#172724]/5'
-              }`}
-            >
-              English
-            </button>
-          </div>
+            {language === 'bn' ? 'EN' : 'বাংলা'}
+          </button>
 
           <nav
             aria-label={t.mainNavLabel}
@@ -620,9 +598,8 @@ export default function App() {
 
         {/* TAB 1: WHAT TO DO / করণীয় — Step 1 + Find Care CTA visible together on narrow phone */}
         {screen === 'action' && (
-          <div className="max-w-3xl space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#92400E]">
-              <span>{t.stagingNotice}</span>
+          <div className="max-w-3xl space-y-5 screen-enter">
+            <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-[#92400E]">
               <a
                 href="tel:999"
                 className="inline-flex items-center gap-1.5 font-bold text-[#991B1B] underline underline-offset-2"
@@ -656,7 +633,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => openScreen('care')}
-                    className="min-h-12 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#145B52] px-6 py-3 text-base font-bold text-white hover:bg-[#0F463F]"
+                    className="min-h-12 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#145B52] px-6 py-3 text-base font-bold text-white hover:bg-[#0F463F] hover:shadow-lg active:scale-[0.98] transition-all duration-150"
                   >
                     <MapPinIcon className="w-5 h-5 shrink-0" />
                     <span>{t.primaryCareCta}</span>
@@ -681,8 +658,8 @@ export default function App() {
               <h2 className="text-sm font-bold text-[#172724]/80">
                 {t.otherStepsHeading}
               </h2>
-              <div className="space-y-4 divide-y divide-[#172724]/10">
-                {t.otherSteps.map((step) => (
+              <div className="space-y-4 divide-y divide-[#172724]/10 stagger-children">
+                {t.otherSteps.map((step, i) => (
                   <div key={step.title} className="pt-3 first:pt-0 space-y-1">
                     <h3 className="text-base font-bold text-[#172724]">
                       {step.title}
@@ -690,6 +667,14 @@ export default function App() {
                     <p className="text-sm sm:text-base text-[#172724]/90 leading-[1.65]">
                       {step.detail}
                     </p>
+                    {/* Prominent warning on step 3 (never apply home remedies) */}
+                    {i === 1 && (
+                      <div className="mt-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-xs font-semibold text-[#991B1B]">
+                        ⚠️ {language === 'bn'
+                          ? 'ক্ষতে মরিচ, হলুদ, চুন, কেরোসিন বা তেল দেবেন না — এগুলো সংক্রমণ বাড়ায়।'
+                          : 'Never apply chilli, turmeric, lime, kerosene, or herbal oils — these increase infection risk.'}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -768,7 +753,7 @@ export default function App() {
 
         {/* TAB 2: FIND CARE / চিকিৎসাকেন্দ্র */}
         {screen === 'care' && (
-          <div className="space-y-5">
+          <div className="space-y-5 screen-enter">
             <div className="max-w-3xl space-y-2">
               <h1
                 ref={heading}
@@ -988,7 +973,7 @@ export default function App() {
             {/* Concise call-ahead checklist */}
             <section
               aria-label={t.callChecklistTitle}
-              className="rounded-xl border border-[#145B52]/20 bg-white px-4 py-3 text-xs sm:text-sm space-y-1.5"
+              className="rounded-xl border border-[#145B52]/20 bg-white px-4 py-3 text-xs sm:text-sm space-y-1.5 hover:shadow-sm transition-shadow duration-200"
             >
               <h2 className="font-bold text-[#145B52] flex items-center gap-1.5">
                 <PhoneIcon className="w-4 h-4 shrink-0" />
@@ -1071,7 +1056,8 @@ export default function App() {
                       return (
                         <article
                           key={facility.id}
-                          className={`p-4 sm:p-5 space-y-3 transition-colors ${
+                          style={{ animationDelay: `${index * 40}ms` }}
+                          className={`p-4 sm:p-5 space-y-3 transition-all duration-200 screen-enter ${
                             isSelected ? 'bg-[#145B52]/[0.04]' : ''
                           }`}
                         >
@@ -1407,7 +1393,7 @@ export default function App() {
                           )}
 
                           <details className="pt-1 text-xs">
-                            <summary className="min-h-11 inline-flex items-center cursor-pointer font-semibold text-[#172724]">
+                            <summary className="min-h-11 flex items-center cursor-pointer font-semibold text-[#172724] hover:text-[#145B52] transition-colors w-full">
                               {t.sourcesSummary}
                             </summary>
                             <ul className="mt-1 space-y-1">
@@ -1501,7 +1487,7 @@ export default function App() {
 
         {/* TAB 3: NEXT VISIT / পরবর্তী ভিজিট — Either 1 empty state + Add button OR 1 summary + actions; form on request */}
         {screen === 'followup' && (
-          <div className="max-w-2xl space-y-5">
+          <div className="max-w-2xl space-y-5 screen-enter">
             <div className="space-y-1.5">
               <h1
                 ref={heading}
@@ -1633,16 +1619,29 @@ export default function App() {
               </section>
             )}
 
+            {/* Missed dose warning */}
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 px-3.5 py-2.5 text-xs text-[#92400E]">
+              <span className="font-bold">{language === 'bn' ? '⚠ ডোজ মিস করলে:' : '⚠ Missed a dose?'}</span>{' '}
+              {language === 'bn'
+                ? 'অবিলম্বে চিকিৎসাকেন্দ্রে যোগাযোগ করুন — আংশিক PEP কম সুরক্ষা দেয়।'
+                : 'Contact your clinic immediately — partial PEP provides reduced protection.'}
+            </div>
+
             {/* PEP Calculator */}
             <section className="border-t border-[#172724]/15 pt-5">
               <PEPCalculator language={language} />
             </section>
+            <p className="text-xs text-[#172724]/60">
+              {language === 'bn'
+                ? 'সূচি WHO Essen ID প্রোটোকল অনুযায়ী তৈরি। চিকিৎসকের দেওয়া সূচি সর্বদা অনুসরণ করুন।'
+                : 'Schedule generated from WHO Essen intradermal protocol. Always confirm with your clinician.'}
+            </p>
           </div>
         )}
 
         {/* TAB 4: INSIGHTS / তথ্যচিত্র */}
         {screen === 'insights' && (
-          <div className="max-w-4xl space-y-6">
+          <div className="max-w-4xl space-y-6 screen-enter">
             <header className="space-y-2 border-b border-[#172724]/15 pb-4">
               <h1
                 ref={heading}

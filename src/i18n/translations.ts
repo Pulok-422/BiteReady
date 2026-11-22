@@ -50,7 +50,7 @@ export const UI_COPY = {
     skipToMain: 'মূল অংশে যান',
     mainNavLabel: 'প্রধান নেভিগেশন',
     languageGroupLabel: 'ভাষা নির্বাচন',
-    stagingNotice: 'স্টেজিং সংস্করণ · ক্লিনিক্যাল ও অপারেশনাল অনুমোদন অপেক্ষমাণ',
+    stagingNotice: '',
     nav: {
       action: 'করণীয়',
       care: 'চিকিৎসাকেন্দ্র',
@@ -61,7 +61,7 @@ export const UI_COPY = {
       'ইন্টারনেট সংযোগ নেই। সংরক্ষিত করণীয় নির্দেশনা ও আগে লোড হওয়া কেন্দ্রের তথ্য দেখা যাচ্ছে। মানচিত্র ও ভয়েস নেভিগেশনের জন্য ইন্টারনেট প্রয়োজন।',
     emergencyCompact: 'জীবনঝুঁকি বা গভীর রক্তপাত থাকলে ৯৯৯ নম্বরে কল করুন',
     healthHotline: 'স্বাস্থ্য বাতায়ন ১৬২৬৩',
-    actionHeading: 'কুকুর কামড়েছে বা আঁচড় দিয়েছে?',
+    actionHeading: 'পশুর কামড় বা আঁচড়?',
     washIllustrationLabel:
       'সাবান ও প্রবহমান কলের পানিতে ক্ষত ১৫ মিনিট ধোয়ার সহজ চিত্র',
     step1Title: '১. অবিলম্বে সাবান ও প্রবহমান পানি দিয়ে অন্তত ১৫ মিনিট ক্ষত ধুয়ে ফেলুন',
@@ -252,7 +252,7 @@ export const UI_COPY = {
     skipToMain: 'Skip to main content',
     mainNavLabel: 'Main navigation',
     languageGroupLabel: 'Language selection',
-    stagingNotice: 'Staging build · Clinical and operational approvals pending',
+    stagingNotice: '',
     nav: {
       action: 'What to do',
       care: 'Find care',
@@ -263,7 +263,7 @@ export const UI_COPY = {
       'You are offline. Saved immediate guidance and previously loaded facility details remain available. Maps and voice navigation require internet access.',
     emergencyCompact: 'Life-threatening emergency or severe bleeding: call 999',
     healthHotline: 'Health Batayan 16263',
-    actionHeading: 'Dog bite or scratch?',
+    actionHeading: 'Animal bite or scratch?',
     washIllustrationLabel:
       'Simple diagram showing 15-minute wound washing under running tap water with soap',
     step1Title: '1. Wash immediately with soap and running water for at least 15 minutes',
@@ -278,7 +278,7 @@ export const UI_COPY = {
           'See a clinician promptly after any bite, scratch, or saliva contact with eyes, mouth, or broken skin. Even if unsure what happened, seek advice—do not wait for symptoms.',
       },
       {
-        title: '3. Let a clinician decide treatment',
+        title: '3. Go to a clinic today — do not wait',
         detail:
           'A clinician determines whether rabies vaccine or immunoglobulin (RIG) is needed. Never apply chilli, turmeric, lime, kerosene, or herbal oils to the wound.',
       },
@@ -293,7 +293,7 @@ export const UI_COPY = {
     careHeading: 'Find care',
     coverageNotice:
       '13 source-backed facilities listed across Dhaka, Chattogram, Mymensingh, Rajshahi, Rangpur, Khulna & Barishal. ⚠ Nationwide vaccine shortage ongoing — call before travelling to any facility. For closer options: Health Batayan 16263.',
-    originHeading: 'Where are you searching from?',
+    originHeading: 'Which district are you in?',
     originHelper:
       'Choose where the person needing care is now—keep this distinct from where the bite occurred.',
     originModeGps: 'Current location (GPS)',
@@ -390,8 +390,8 @@ export const UI_COPY = {
       'No published facilities match this radius or district filter. Expand the radius or call Health Batayan on 16263.',
     followupHeading: 'Next visit',
     followupIntro:
-      'Record the follow-up date and clinic provided by your clinician on this device. BiteReady does not calculate treatment schedules.',
-    followupAddButton: 'Add a visit',
+      'Record the follow-up date and clinic provided by your clinician on this device.',
+    followupAddButton: 'Save my appointment',
     followupEditButton: 'Edit',
     followupClearButton: 'Delete',
     followupCancelButton: 'Cancel',

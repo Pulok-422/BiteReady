@@ -113,6 +113,10 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
   });
   const [supported, setSupported] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [showHint, setShowHint] = useState<boolean>(() => {
+    try { return !localStorage.getItem('biteready-voice-hint-shown'); }
+    catch { return true; }
+  });
   const spokenMilestones = useRef<Set<number>>(new Set());
   const synthRef = useRef<SpeechSynthesis | null>(null);
 
@@ -146,20 +150,19 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     synthRef.current.speak(utter);
   }, [supported, muted, language]);
 
-  // Speak screen intro when screen changes
+  // Track screen changes — but do NOT auto-speak. User must tap the button.
+  // Exception: when WashTimer fires, it calls speakText directly (milestone announcements).
   const prevScreen = useRef<Screen | null>(null);
   useEffect(() => {
-    if (muted || !supported || prevScreen.current === screen) return;
-    prevScreen.current = screen;
-    // Don't auto-speak admin
-    if (screen === 'admin') return;
-    // Small delay so it doesn't interrupt immediately
-    const timeout = setTimeout(() => {
-      const lines = SCRIPTS[screen]?.[language];
-      if (lines?.[0]) speak(lines[0]);
-    }, 800);
-    return () => clearTimeout(timeout);
-  }, [screen, language, speak, muted, supported]);
+    // Reset spoken milestones on screen change
+    if (prevScreen.current !== screen) {
+      prevScreen.current = screen;
+      spokenMilestones.current.clear();
+      // Cancel any ongoing speech when screen changes
+      if (synthRef.current) synthRef.current.cancel();
+      setSpeaking(false);
+    }
+  }, [screen]);
 
   // Timer milestone announcements
   const prevTimer = useRef<number | undefined>(undefined);
@@ -203,27 +206,47 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     });
   }
 
+  function handleReadAll() {
+    // Dismiss the first-use hint
+    if (showHint) {
+      setShowHint(false);
+      try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
+    }
+    readAll();
+  }
+
   if (!supported) return null;
 
   return (
     <div className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-2 no-print">
+      {/* One-time hint bubble — appears on first visit to action screen */}
+      {showHint && screen === 'action' && !muted && (
+        <div className="slide-in-right flex items-center gap-2 rounded-xl bg-[#145B52] px-3 py-2 text-xs font-semibold text-white shadow-lg max-w-[200px] text-right">
+          <span>{language === 'bn' ? 'নির্দেশনা শুনতে ট্যাপ করুন' : 'Tap to hear instructions'}</span>
+          <button
+            type="button"
+            onClick={() => { setShowHint(false); try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ } }}
+            className="shrink-0 opacity-70 hover:opacity-100 text-xs leading-none"
+            aria-label="Dismiss"
+          >✕</button>
+        </div>
+      )}
+
       {/* Read aloud button */}
       {!muted && screen !== 'admin' && (
-        <button type="button" onClick={readAll}
-          aria-label="Read instructions aloud"
-          className={`min-h-10 rounded-full border border-[#145B52]/30 bg-white px-3 py-2 text-xs font-semibold text-[#145B52] shadow-md hover:bg-[#145B52]/5 transition-all ${
-            speaking ? 'ring-2 ring-[#145B52] ring-offset-1 animate-pulse' : ''
+        <button type="button" onClick={handleReadAll}
+          aria-label={language === 'bn' ? 'নির্দেশনা পড়ুন' : 'Read instructions aloud'}
+          className={`min-h-10 w-10 h-10 rounded-full border border-[#145B52]/30 bg-white shadow-md flex items-center justify-center text-base hover:bg-[#145B52]/5 transition-all ${
+            speaking ? 'ring-2 ring-[#145B52] ring-offset-1 animate-pulse' : showHint && screen === 'action' ? 'fab-pulse' : ''
           }`}>
-          {speaking
-            ? (language === 'bn' ? '🔊 পড়ছে…' : '🔊 Reading…')
-            : (language === 'bn' ? '🔊 পড়ুন' : '🔊 Read aloud')}
+          {speaking ? '🔊' : '🔈'}
         </button>
       )}
 
       {/* Mute toggle */}
       <button type="button" onClick={toggleMute}
-        aria-label={muted ? 'Unmute voice guide' : 'Mute voice guide'}
-        className="w-10 h-10 rounded-full border border-[#172724]/20 bg-white shadow-md flex items-center justify-center text-base hover:bg-[#F7F5EF] transition-colors">
+        aria-label={muted ? (language === 'bn' ? 'ভয়েস চালু করুন' : 'Unmute voice') : (language === 'bn' ? 'ভয়েস বন্ধ করুন' : 'Mute voice')}
+        className="w-8 h-8 rounded-full border border-[#172724]/15 bg-white/80 shadow-sm flex items-center justify-center text-sm hover:bg-[#F7F5EF] transition-colors">
         {muted ? '🔇' : '🔉'}
       </button>
     </div>
