@@ -10,6 +10,8 @@ import {
   REGIONAL_COMPARISON,
   NEWS_ARTICLES,
   KEY_STATS,
+  WOUND_SITES,
+  MYMENSINGH_TREND,
   type NewsArticle,
 } from '../domain/insightsData';
 import {
@@ -690,6 +692,168 @@ function DemographicsDonuts({ language }: { language: Language }) {
 }
 
 /* ─────────────────────────────────────────────
+   WOUND SITE DISTRIBUTION CHART
+   Source: 256 fatal cases 2013-15 (Rana et al. 2020 Heliyon)
+───────────────────────────────────────────── */
+function WoundSiteChart({ language }: { language: Language }) {
+  const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+  const max = Math.max(...WOUND_SITES.map(w => w.pct));
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <div className="space-y-1">
+        <h3 className="font-bold text-[#145B52] text-sm">
+          {bn ? 'কামড়ের স্থান (২৫৬ মৃত্যু, ২০১৩–১৫)' : 'Bite location (256 fatal cases, 2013–15)'}
+        </h3>
+        <p className="text-xs text-[#172724]/60">
+          {bn ? 'সূত্র: Rana et al. 2020 Heliyon (PMC7679256)' : 'Source: Rana et al. 2020 Heliyon (PMC7679256)'}
+        </p>
+      </div>
+      <div className="space-y-2">
+        {WOUND_SITES.map((w, i) => (
+          <div key={w.site} className="space-y-0.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#172724]">{bn ? w.siteBn : w.site}</span>
+              <span className="tabular-nums text-[#172724]/70 font-bold">{w.pct}%</span>
+            </div>
+            <div className="h-5 bg-[#E5E7EB] rounded-full overflow-hidden">
+              <div className="h-5 rounded-full flex items-center pl-2"
+                style={{
+                  width: inView ? `${(w.pct / max) * 100}%` : '0%',
+                  background: w.color,
+                  transition: `width 0.7s cubic-bezier(0.4,0,0.2,1) ${i * 80}ms`,
+                }}>
+                {w.pct > 10 && <span className="text-[9px] font-bold text-white">{w.pct}%</span>}
+              </div>
+            </div>
+            {w.site === 'Face' && (
+              <p className="text-[10px] text-red-600 font-semibold">
+                ⚡ {bn ? 'সবচেয়ে দ্রুত মৃত্যু — সংক্ষিপ্ততম ইনকিউবেশন' : 'Fastest fatality — shortest incubation period'}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+      {/* Key clinical insight */}
+      <div className="rounded-lg bg-[#FEF2F2] border border-red-200 px-3 py-2 text-xs text-red-800 space-y-1">
+        <p className="font-bold">{bn ? '⚠ গুরুত্বপূর্ণ:' : '⚠ Critical finding:'}</p>
+        <p>{bn
+          ? `মৃত্যুর ${KEY_STATS.catIIIFatalShare}% ছিল ক্যাটাগরি-III কামড় — রক্ত না বের হলেও ক্যাটাগরি-II অবহেলা করবেন না।`
+          : `${KEY_STATS.catIIIFatalShare}% of rabies deaths were Category III bites. Even Cat II (scratches without bleeding) can be fatal — always seek care.`}
+        </p>
+        <p>{bn
+          ? `${KEY_STATS.multipleWoundsPct}% মৃতের ক্ষত একাধিক ছিল — একাধিক কামড় মানেই উচ্চ ঝুঁকি।`
+          : `${KEY_STATS.multipleWoundsPct}% of fatal cases had multiple wounds — multiple bites = very high risk.`}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   MYMENSINGH DISTRICT TREND CHART
+   Source: SK Hospital registry, medRxiv 2024
+───────────────────────────────────────────── */
+function MymensinghTrend({ language }: { language: Language }) {
+  const bn = language === 'bn';
+  const { ref, inView } = useInView(0.2);
+  const maxCases = Math.max(...MYMENSINGH_TREND.map(d => d.cases));
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <div className="space-y-1">
+        <h3 className="font-bold text-[#145B52] text-sm">
+          {bn ? 'ময়মনসিংহ জেলা: কামড়ের প্রবণতা ও চিকিৎসা' : 'Mymensingh district: bite trend & treatment'}
+        </h3>
+        <p className="text-xs text-[#172724]/60">
+          {bn ? 'সূত্র: SK হাসপাতাল রেজিস্ট্রি, medRxiv 2024' : 'Source: SK Hospital registry, medRxiv 2024'}
+        </p>
+      </div>
+
+      {/* Case count bars */}
+      <div className="space-y-2">
+        {MYMENSINGH_TREND.map((d, i) => (
+          <div key={d.year} className="space-y-0.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[#172724]">{d.year}</span>
+              <span className="tabular-nums font-bold text-[#145B52]">
+                {d.cases.toLocaleString()} {bn ? 'জন' : 'cases'}
+              </span>
+            </div>
+            <div className="h-6 bg-[#E5E7EB] rounded-full overflow-hidden">
+              <div className="h-6 rounded-full flex items-center pl-2"
+                style={{
+                  width: inView ? `${(d.cases / maxCases) * 100}%` : '0%',
+                  background: TEAL,
+                  transition: `width 0.7s cubic-bezier(0.4,0,0.2,1) ${i * 150}ms`,
+                }}>
+                <span className="text-[9px] font-bold text-white">{d.cases.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+        <p className="text-xs text-red-600 font-semibold">
+          ↑ {bn ? 'এক বছরে ২৭% বৃদ্ধি (২০২২→২০২৩)' : '27% rise in one year (2022→2023)'}
+        </p>
+      </div>
+
+      {/* RIG receipt rate */}
+      <div className="space-y-2 border-t border-[#172724]/10 pt-3">
+        <h4 className="text-xs font-bold text-[#172724]/70 uppercase">
+          {bn ? 'ক্যাট-III রোগীর মধ্যে RIG প্রাপ্তির হার' : 'RIG receipt rate among Cat-III patients'}
+        </h4>
+        {MYMENSINGH_TREND.map((d, i) => (
+          <div key={`rig-${d.year}`} className="flex items-center gap-3">
+            <span className="w-10 text-xs font-semibold text-[#172724]/70">{d.year}</span>
+            <div className="flex-1 h-4 bg-[#E5E7EB] rounded-full overflow-hidden">
+              <div className="h-4 rounded-full"
+                style={{
+                  width: inView ? `${(d.rigCatIIIPct / 10) * 100}%` : '0%',
+                  background: RED,
+                  transition: `width 0.7s ease ${0.3 + i * 0.15}s`,
+                }} />
+            </div>
+            <span className="tabular-nums text-xs font-bold text-red-700">{d.rigCatIIIPct}%</span>
+          </div>
+        ))}
+        <p className="text-[10px] text-[#172724]/50">
+          {bn
+            ? 'মাত্র ৬.৫% Cat-III রোগী RIG পাচ্ছেন — WHO মান অনুযায়ী ১০০% পাওয়া উচিত।'
+            : 'Only 6.5% of Cat-III patients receive RIG — WHO protocol requires 100%.'}
+        </p>
+      </div>
+
+      {/* Prompt vaccination */}
+      <div className="space-y-2 border-t border-[#172724]/10 pt-3">
+        <h4 className="text-xs font-bold text-[#172724]/70 uppercase">
+          {bn ? 'দ্রুত টিকা গ্রহণের হার' : 'Prompt vaccination rate'}
+        </h4>
+        {MYMENSINGH_TREND.map((d, i) => (
+          <div key={`vax-${d.year}`} className="flex items-center gap-3">
+            <span className="w-10 text-xs font-semibold text-[#172724]/70">{d.year}</span>
+            <div className="flex-1 h-4 bg-[#E5E7EB] rounded-full overflow-hidden">
+              <div className="h-4 rounded-full"
+                style={{
+                  width: inView ? `${(d.promptVaxPct / 20) * 100}%` : '0%',
+                  background: '#D97706',
+                  transition: `width 0.7s ease ${0.3 + i * 0.15}s`,
+                }} />
+            </div>
+            <span className="tabular-nums text-xs font-bold text-amber-700">{d.promptVaxPct}%</span>
+          </div>
+        ))}
+        <p className="text-[10px] text-[#172724]/50">
+          {bn
+            ? 'বেশিরভাগ রোগী প্রথমে ঐতিহ্যবাহী চিকিৎসকের কাছে যান — মূল্যবান সময় নষ্ট হয়।'
+            : 'Most patients seek traditional healers first — wasting critical hours before vaccination.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
    MAIN EXPORT
 ───────────────────────────────────────────── */
 export function InsightsCharts({ language, onFindCare }: Props) {
@@ -786,9 +950,9 @@ export function InsightsCharts({ language, onFindCare }: Props) {
           color={RED}
         />
         <StatCard active={statsInView}
-          value="0%"
-          label={bn ? 'মৃতদের RIG পেয়েছিলেন' : 'of rabies deaths received RIG'}
-          sub={bn ? '২৫৬ মৃত্যু গবেষণা, ২০১৩–১৫' : 'Study of 256 deaths, 2013–15'}
+          value="6.5%"
+          label={bn ? 'Cat-III রোগী RIG পান (২০২৩)' : 'Cat-III patients get RIG (2023)'}
+          sub={bn ? 'WHO মান: ১০০% — ময়মনসিংহ medRxiv ২০২৪' : 'WHO standard: 100% — Mymensingh 2024'}
           color={RED}
         />
         <StatCard active={statsInView}
@@ -917,6 +1081,13 @@ export function InsightsCharts({ language, onFindCare }: Props) {
                 <AnimalShareBars language={language} />
                 <SeasonalityBars language={language} />
               </div>
+
+              {/* Wound site distribution — 2-col: bars left, clinical insight right */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-[#172724]/10 pt-6">
+                <WoundSiteChart language={language} />
+                <MymensinghTrend language={language} />
+              </div>
+
               {/* Jackal alert — full width */}
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-1">
                 <p className="font-bold text-amber-800">🦊 {bn ? 'শিয়াল আক্রমণ বাড়ছে' : 'Jackal attacks rising'}</p>
