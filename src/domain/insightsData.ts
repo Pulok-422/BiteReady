@@ -274,11 +274,14 @@ export const KEY_STATS = {
   drpccCount: 66,                  // per national guideline
   urpccCount: 110,                 // per national guideline
   annualBitesSeeking: 400000,      // IDH 2025 alone: 146,243; national 400,000–600,000
+  nationalBiteEstimate: 166590,    // Conservative estimate (Cambridge rural study, 95% CI 163,350–170,550)
   rigCostTaka: 950,                // per vial (Rabix IG, private market 2025)
   rigCostAdultFullDose: 2280,      // ~2.4 vials for 60 kg adult
   privatePEPCostTaka: 700,         // Tk600–800/dose private when govt supply fails (TBS May 2026)
   maleSharePct: 63,                // % of bite victims (PMC12173383)
   childrenSharePct: 35,            // % aged 0–14 (PMC12173383)
+  childrenUnder10Pct2023: 30.1,    // % under 10 years — highest risk group (Mymensingh 2024, medRxiv)
+  meanAgeYears: 25.4,              // mean age of bite victims (Mymensingh medRxiv 2024)
   strayDogEstimate: 1600000,       // national estimate (Frontiers Microbiology 2026)
   dhakaDogEstimate: 143000,        // Dhaka city (FAO/Obhoyranno 2022)
   jackalCasesOneDayMunshiganj: 20, // Sep 2024 (Khaleej Times/AFP Dec 2024)
@@ -289,4 +292,42 @@ export const KEY_STATS = {
   dosesPlannedImport2026: 2000000, // DLS recommended import (BSS Jun 2026)
   rmchDailyPatients: 280,          // RMCH Rajshahi daily PEP patients needing ~8,500 doses/month
   gopalganjDailyPatients: 200,     // Gopalganj district daily average patients
+  // Wound & clinical data (Springer 2020 — 256 fatal cases; medRxiv Mymensingh 2024)
+  catIIIFatalShare: 92.58,         // % of rabies deaths that were Category III bites
+  woundSiteLegs: 60,               // % of bites to legs (right 31.5% + left 28.5%)
+  woundSiteHands: 14.45,           // % of fatal bites to hands
+  woundSiteFace: 8.2,              // % of fatal bites to face — shortest incubation
+  woundSiteBody: 5.86,             // % of fatal bites to body
+  multipleWoundsPct: 49.61,        // % of fatal cases with multiple wounds
+  // RIG receipt among Category III patients (medRxiv Mymensingh 2024)
+  rigCatIII2022: 3.6,              // % Cat III who received RIG in 2022 — critically low
+  rigCatIII2023: 6.5,              // % Cat III who received RIG in 2023 — improving but still low
+  promptVax2022: 9.7,              // % vaccinated promptly in 2022 (Mymensingh)
+  promptVax2023: 16.9,             // % vaccinated promptly in 2023 (Mymensingh)
+  // Mymensingh district trend (SK Hospital, medRxiv 2024)
+  mymensinghCases2022: 14943,
+  mymensinghCases2023: 18998,      // 27% year-on-year rise
 };
+
+/** Mymensingh upazila-level bite cases (SK Hospital 2022–2023, medRxiv 2024) */
+export const MYMENSINGH_TREND = [
+  { year: 2022, cases: 14943, rigCatIIIPct: 3.6, promptVaxPct: 9.7 },
+  { year: 2023, cases: 18998, rigCatIIIPct: 6.5, promptVaxPct: 16.9 },
+];
+
+/** Wound site distribution — from 256 fatal rabies cases 2013–2015 (Rana et al. 2020 Heliyon) */
+export const WOUND_SITES = [
+  { site: 'Legs', siteBn: 'পা', pct: 60.0,  color: '#145B52', note: 'Right 31.5% + Left 28.5%' },
+  { site: 'Hands', siteBn: 'হাত', pct: 14.45, color: '#0F8B8D', note: '14.45% of fatal cases' },
+  { site: 'Face', siteBn: 'মুখ/মাথা', pct: 8.2,   color: '#B91C1C', note: 'Shortest incubation — most dangerous' },
+  { site: 'Body', siteBn: 'শরীর', pct: 5.86,  color: '#6B7280', note: 'Trunk/torso' },
+  { site: 'Other', siteBn: 'অন্যান্য', pct: 11.49, color: '#D1D5DB', note: 'Not specified' },
+];
+
+/** Animal type national breakdown — from background literature (Mymensingh medRxiv 2024) */
+export const ANIMAL_TYPE_NATIONAL = [
+  { animal: 'Dogs', animalBn: 'কুকুর', pct: 90, color: '#145B52' },
+  { animal: 'Cats', animalBn: 'বিড়াল', pct: 6,  color: '#0F8B8D' },
+  { animal: 'Jackals/Fox', animalBn: 'শিয়াল', pct: 3,  color: '#D97706' },
+  { animal: 'Mongoose', animalBn: 'বেজি', pct: 1,  color: '#6B7280' },
+];
