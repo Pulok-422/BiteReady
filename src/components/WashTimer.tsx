@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../i18n/translations';
+import { speakText } from './VoiceGuide';
 
 interface Props {
   language: Language;
@@ -19,17 +20,37 @@ export function WashTimer({ language }: Props) {
 
   const start = useCallback(() => {
     setState('running');
+    // Announce start
+    speakText(
+      language === 'bn'
+        ? 'ধোয়া শুরু হয়েছে। পনেরো মিনিট ধরে সাবান ও প্রবহমান পানি দিয়ে ক্ষত ধুয়ে যান।'
+        : 'Washing started. Keep washing with soap and running water for 15 minutes.',
+      language,
+    );
     intervalRef.current = setInterval(() => {
       setRemaining((r) => {
-        if (r <= 1) {
+        const next = r <= 1 ? 0 : r - 1;
+        // Voice milestones
+        if (next === 600)
+          speakText(language === 'bn' ? 'দশ মিনিট বাকি।' : '10 minutes remaining.', language);
+        if (next === 300)
+          speakText(language === 'bn' ? 'পাঁচ মিনিট বাকি।' : '5 minutes remaining.', language);
+        if (next === 60)
+          speakText(language === 'bn' ? 'এক মিনিট বাকি।' : '1 minute remaining.', language);
+        if (next === 0) {
           clearInterval(intervalRef.current!);
           setState('done');
-          return 0;
+          speakText(
+            language === 'bn'
+              ? 'পনেরো মিনিট পূর্ণ হয়েছে। এখনই চিকিৎসকের কাছে যান।'
+              : '15 minutes complete. Now seek medical care immediately.',
+            language,
+          );
         }
-        return r - 1;
+        return next;
       });
     }, 1000);
-  }, []);
+  }, [language]);
 
   const reset = useCallback(() => {
     if (intervalRef.current) clearInterval(intervalRef.current);

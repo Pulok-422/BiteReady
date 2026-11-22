@@ -8,11 +8,14 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
   type DocumentData,
@@ -691,3 +694,152 @@ export async function submitModerationReportToFirestore(params: {
   return { id: reportId };
 }
 
+
+// ─────────────────────────────────────────────────────────────
+// SHORTAGE QUEUE (AI-detected signals)
+// ─────────────────────────────────────────────────────────────
+
+export interface ShortageQueueItem {
+  id: string;
+  district: string;
+  division: string;
+  facility: string;
+  shortage_type: 'VACCINE' | 'RIG' | 'BOTH' | 'UNCLEAR';
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  source_url: string;
+  source_title: string;
+  source_date: string;
+  summary_en: string;
+  summary_bn: string;
+  is_shortage: boolean;
+  status: 'pending' | 'confirmed' | 'dismissed';
+  detectedDate: string;
+  detectedAt: string;
+  reviewedAt: string | null;
+  reviewedByEmail: string | null;
+  source: string;
+}
+
+export async function fetchShortageQueue(): Promise<ShortageQueueItem[]> {
+  const q = query(
+    collection(db, 'shortages_queue'),
+    where('status', 'in', ['pending', 'confirmed']),
+    orderBy('detectedAt', 'desc'),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      ...(data as ShortageQueueItem),
+      id: d.id,
+      detectedAt: data.detectedAt instanceof Timestamp
+        ? data.detectedAt.toDate().toISOString()
+        : (data.detectedAt ?? ''),
+    };
+  });
+}
+
+export function subscribeShortageQueue(
+  callback: (items: ShortageQueueItem[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'shortages_queue'),
+    where('status', 'in', ['pending', 'confirmed']),
+    orderBy('detectedAt', 'desc'),
+  );
+  return onSnapshot(q, (snap) => {
+    callback(
+      snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          ...(data as ShortageQueueItem),
+          id: d.id,
+          detectedAt: data.detectedAt instanceof Timestamp
+            ? data.detectedAt.toDate().toISOString()
+            : (data.detectedAt ?? ''),
+        };
+      }),
+    );
+  });
+}
+
+export async function reviewShortageItem(
+  id: string,
+  action: 'confirmed' | 'dismissed',
+  reviewerEmail: string,
+): Promise<void> {
+  await updateDoc(doc(db, 'shortages_queue', id), {
+    status: action,
+    reviewedAt: serverTimestamp(),
+    reviewedByEmail: reviewerEmail,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// APP METRICS
+// ─────────────────────────────────────────────────────────────
+
+export interface DailyMetrics {
+  date: string;
+  totalViews: number;
+  installs: number;
+  screens: Record<string, number>;
+  lang: Record<string, number>;
+  installPlatforms: Record<string, number>;
+}
+
+export interface MonitorRun {
+  id: string;
+  date: string;
+  status: 'OK' | 'ERROR';
+  signalsFound?: number;
+  articlesReviewed?: number;
+  error?: string;
+  createdAt: string;
+}
+
+export async function fetchDailyMetrics(days = 14): Promise<DailyMetrics[]> {
+  // Generate last N date strings
+  const dates: string[] = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  const results: DailyMetrics[] = [];
+  for (const date of dates) {
+    try {
+      const snap = await getDoc(doc(db, 'appMetrics', 'daily', 'dates', date));
+      if (snap.exists()) {
+        results.push({ date, totalViews: 0, installs: 0, screens: {}, lang: {}, installPlatforms: {}, ...(snap.data() as Partial<DailyMetrics>) });
+      } else {
+        results.push({ date, totalViews: 0, installs: 0, screens: {}, lang: {}, installPlatforms: {} });
+      }
+    } catch {
+      results.push({ date, totalViews: 0, installs: 0, screens: {}, lang: {}, installPlatforms: {} });
+    }
+  }
+  return results.reverse(); // oldest first
+}
+
+export async function fetchMonitorRuns(limit = 20): Promise<MonitorRun[]> {
+  const q = query(
+    collection(db, 'monitorRuns'),
+    orderBy('createdAt', 'desc'),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.slice(0, limit).map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      date: data.date ?? '',
+      status: data.status ?? 'OK',
+      signalsFound: data.signalsFound,
+      articlesReviewed: data.articlesReviewed,
+      error: data.error,
+      createdAt: data.createdAt instanceof Timestamp
+        ? data.createdAt.toDate().toISOString()
+        : (data.createdAt ?? ''),
+    } as MonitorRun;
+  });
+}

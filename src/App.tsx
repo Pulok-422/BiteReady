@@ -52,6 +52,8 @@ import { WashTimer } from './components/WashTimer';
 import { AnimalTriage } from './components/AnimalTriage';
 import { PEPCalculator } from './components/PEPCalculator';
 import { InsightsCharts } from './components/InsightsCharts';
+import { AdminDashboard } from './components/AdminDashboard';
+import { VoiceGuide } from './components/VoiceGuide';
 
 interface FollowUpDraft {
   facilityName: string;
@@ -61,6 +63,7 @@ interface FollowUpDraft {
 
 type DistrictFilter = 'all' | 'dhaka' | 'chattogram' | 'mymensingh' | 'rajshahi' | 'rangpur' | 'khulna' | 'barishal' | 'sylhet' | 'gaibandha';
 
+
 const FOLLOWUP_STORAGE_KEY = 'biteready-followup-v1';
 const VALID_SCREENS: readonly Screen[] = [
   'action',
@@ -68,6 +71,7 @@ const VALID_SCREENS: readonly Screen[] = [
   'followup',
   'insights',
   'staff',
+  'admin',
 ];
 const VALID_DISTRICTS: readonly DistrictFilter[] = [
   'all', 'dhaka', 'chattogram', 'mymensingh', 'rajshahi', 'rangpur', 'khulna', 'barishal', 'sylhet', 'gaibandha',
@@ -1661,6 +1665,11 @@ export default function App() {
           <StaffPortal language={language} headingRef={heading} />
         )}
 
+        {/* ADMIN DASHBOARD */}
+        {screen === 'admin' && (
+          <AdminDashboard language={language} headingRef={heading} />
+        )}
+
         <footer className="no-print border-t border-[#172724]/15 pt-4 flex flex-wrap items-center justify-between gap-4 text-sm text-[#172724]/85">
           <div className="flex flex-wrap items-center gap-5">
             <a
@@ -1688,16 +1697,28 @@ export default function App() {
             </a>
           </div>
 
-          <button
-            type="button"
-            onClick={() => openScreen('staff')}
-            className="min-h-11 inline-flex items-center gap-1.5 text-sm font-medium text-[#172724]/80 hover:text-[#145B52] underline-offset-2 hover:underline"
-          >
-            <LockIcon className="w-4 h-4 shrink-0" />
-            <span>{t.footerStaff}</span>
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openScreen('staff')}
+              className="min-h-11 inline-flex items-center gap-1.5 text-sm font-medium text-[#172724]/80 hover:text-[#145B52] underline-offset-2 hover:underline"
+            >
+              <LockIcon className="w-4 h-4 shrink-0" />
+              <span>{t.footerStaff}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openScreen('admin')}
+              className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-[#172724]/50 hover:text-[#145B52] underline-offset-2 hover:underline"
+            >
+              <span>📊 Admin</span>
+            </button>
+          </div>
         </footer>
       </main>
+
+      {/* Voice guide — floating, screen-aware */}
+      <VoiceGuide language={language} screen={screen as 'action' | 'care' | 'followup' | 'insights' | 'admin'} />
     </div>
   );
 }

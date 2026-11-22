@@ -1,5 +1,5 @@
 export type Language = 'bn' | 'en';
-export type Screen = 'action' | 'care' | 'followup' | 'insights' | 'staff';
+export type Screen = 'action' | 'care' | 'followup' | 'insights' | 'staff' | 'admin';
 
 export interface ClinicalSectionMeta {
   id: string;

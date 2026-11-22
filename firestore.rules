@@ -228,6 +228,42 @@ service cloud.firestore {
       allow get: if true;
     }
 
+    // ── AI Shortage Queue (written by Cloud Function, reviewed by admin) ──
+    match /shortages_queue/{docId} {
+      // Public read of pending/confirmed signals (shown on Insights tab)
+      allow get, list: if true;
+      // Admin can confirm or dismiss (update status field only)
+      allow update: if isAdmin()
+        && incoming().keys().hasOnly([
+          'status', 'reviewedAt', 'reviewedByEmail',
+          'district', 'division', 'facility', 'shortage_type',
+          'confidence', 'source_url', 'source_title', 'source_date',
+          'summary_en', 'summary_bn', 'is_shortage',
+          'detectedAt', 'detectedDate', 'source'
+        ])
+        && incoming().status in ['pending', 'confirmed', 'dismissed']
+        && incoming().reviewedByEmail is string;
+      // Only Cloud Functions (server-side admin SDK, no auth) can create
+      allow create: if false; // Server-side only via admin SDK
+      allow delete: if isAdmin();
+    }
+
+    // ── Monitor run log (written by Cloud Function) ──
+    match /monitorRuns/{runId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false; // server-side only
+    }
+
+    // ── App metrics (written by callable functions, read by admin) ──
+    match /appMetrics/{docId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false; // server-side only
+    }
+    match /appMetrics/daily/dates/{date} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false; // server-side only
+    }
+
     // Public directory: ONLY published facility documents are exposed
     match /publicFacilities/{facilityId} {
       allow get: if isValidId(facilityId) && existing().publicationState == 'PUBLISHED';
