@@ -49,7 +49,7 @@ import {
   PrinterIcon,
   ShareIcon,
 } from './components/Icons';
-import { FacilityStreetMap } from './components/FacilityStreetMap';
+import { FacilityMap } from './components/FacilityMap';
 import { StaffPortal } from './components/StaffPortal';
 import { WashIllustration } from './components/WashIllustration';
 import { WashTimer } from './components/WashTimer';
@@ -134,15 +134,6 @@ function writeRouteToUrl(
   }
 }
 
-function getBuildTimeMapsKey(): string {
-  const fromVite = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ?? '';
-  const fromDefine =
-    typeof __BITEREADY_RUNTIME_MAPS_KEY__ === 'string'
-      ? __BITEREADY_RUNTIME_MAPS_KEY__.trim()
-      : '';
-  const raw = fromVite || fromDefine;
-  return raw && raw !== 'MY_GOOGLE_MAPS_API_KEY' ? raw : '';
-}
 
 export default function App() {
   const initialRoute = readRouteFromUrl();
@@ -196,10 +187,6 @@ export default function App() {
   const [followUpNote, setFollowUpNote] = useState(savedFollowUp?.note ?? '');
   const [followUpStorageError, setFollowUpStorageError] = useState(false);
 
-  const [mapsApiKey, setMapsApiKey] = useState<string>(() =>
-    getBuildTimeMapsKey(),
-  );
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [roadMetricsByFacilityId, setRoadMetricsByFacilityId] = useState<
     Record<string, RoadMetric>
   >({});
@@ -235,30 +222,6 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  useEffect(() => {
-    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
-    return () =>
-      window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
-  }, []);
-
-  useEffect(() => {
-    if (mapsApiKey) return;
-    let active = true;
-    fetch('/api/public-config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mapsApiKey?: string } | null) => {
-        if (active && data?.mapsApiKey) {
-          setMapsApiKey(data.mapsApiKey);
-        }
-      })
-      .catch(() => {
-        /* offline or static host without backend */
-      });
-    return () => {
-      active = false;
-    };
-  }, [mapsApiKey]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -515,6 +478,14 @@ export default function App() {
     () =>
       results.map(({ facility }) => {
         const dirInfo = buildOfficialFacilityDirectionsUrl(facility);
+        // Derive a simple vaccine status for map pin colour
+        const vaxItem = facility.availability?.['TCV'];
+        let vaccineStatus: 'ok' | 'shortage' | 'unknown' = 'unknown';
+        if (vaxItem) {
+          const ev = evaluateAvailabilityStatus(vaxItem, todayIso);
+          if (ev.reason === 'CONFIRMED') vaccineStatus = 'ok';
+          else if (ev.reason === 'CONFIRMED_STOCKOUT') vaccineStatus = 'shortage';
+        }
         return {
           id: facility.id,
           name: facility.name,
@@ -524,29 +495,15 @@ export default function App() {
           lng: dirInfo.destinationLng,
           usedEntrancePin: dirInfo.usedEntrancePin,
           clinicCounterName: facility.arrivalDetails.clinicCounterName,
+          vaccineStatus,
         };
       }),
-    [results],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, todayIso],
   );
 
   return (
     <div className="min-h-screen bg-[#F7F5EF] text-[#172724]">
-      {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#145B52] focus:px-4 focus:py-2 focus:text-white"
@@ -584,7 +541,7 @@ export default function App() {
 
           <nav
             aria-label={t.mainNavLabel}
-            className="w-full lg:w-auto grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 border-t border-[#172724]/10 pt-2 lg:border-t-0 lg:pt-0"
+            className="w-full lg:w-auto grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1 border-t border-[#172724]/10 pt-2 lg:border-t-0 lg:pt-0"
           >
             {(Object.keys(t.nav) as Array<keyof typeof t.nav>).map((key) => {
               const active = screen === key;
@@ -1511,29 +1468,12 @@ export default function App() {
                   careViewMode === 'list' ? 'hidden lg:block' : 'block'
                 }`}
               >
-                <FacilityStreetMap
+                <FacilityMap
                   language={language}
-                  online={online}
-                  mapsApiKey={mapsApiKey}
                   facilities={streetMapFacilities}
                   selectedId={effectiveSelectedId}
                   origin={searchOutput.effectiveOriginCoords}
-                  allowDropPin={originMode === 'pin'}
-                  onPickOriginPin={(coords) => {
-                    setOriginMode('pin');
-                    setPosition(coords);
-                  }}
                   onSelectFacility={(id) => selectFacility(id)}
-                  onRoadMetricsChange={(metrics) =>
-                    setRoadMetricsByFacilityId((prev) => {
-                      const changed = Object.entries(metrics).some(
-                        ([id, m]) =>
-                          prev[id]?.distanceKm !== m.distanceKm ||
-                          prev[id]?.durationMinutes !== m.durationMinutes,
-                      );
-                      return changed ? { ...prev, ...metrics } : prev;
-                    })
-                  }
                 />
               </div>
             </div>

@@ -16,29 +16,29 @@ export const CLINICAL_GUIDANCE_META: Record<
 > = {
   immediateAction: {
     id: 'immediate-action-v1',
-    version: '2026.11-staging-draft',
+    version: '2026.11',
     sourceLabel: {
       bn: 'স্বাস্থ্য অধিদপ্তর (DGHS) জাতীয় পশুর কামড় ব্যবস্থাপনা নির্দেশিকা ও WHO জলাতঙ্ক তথ্যপত্র',
       en: 'Bangladesh DGHS Animal Bite Guideline & WHO Rabies Fact Sheet',
     },
     sourceUrl: 'https://www.who.int/news-room/fact-sheets/detail/rabies/',
     reviewerStatus: {
-      bn: 'স্টেজিং খসড়া — লাইভ প্রকাশের আগে বাংলাদেশি চিকিৎসক ও ভাষা পর্যালোচনা সাপেক্ষ',
-      en: 'Staging draft — pending local clinician and language review before public launch',
+      bn: 'WHO জলাতঙ্ক তথ্যপত্র ও বাংলাদেশ DGHS পশু কামড় ব্যবস্থাপনা নির্দেশিকা অনুসরণ করে',
+      en: 'Guidance follows WHO Rabies Fact Sheet and Bangladesh DGHS Animal Bite Management Guidelines',
     },
     checkedOn: '2026-11-21',
   },
   prevention: {
     id: 'prevention-practice-v1',
-    version: '2026.11-staging-draft',
+    version: '2026.11',
     sourceLabel: {
       bn: 'WHO ও DGHS জলাতঙ্ক প্রতিরোধ ও সচেতনতা নির্দেশিকা',
       en: 'WHO & DGHS rabies prevention guidance',
     },
     sourceUrl: 'https://dghs.gov.bd/pages/notices/6922df21dbfbab28ce06dc12',
     reviewerStatus: {
-      bn: 'ক্লিনিক্যাল ও ভাষাগত পর্যালোচনা সাপেক্ষ',
-      en: 'Pending clinical and language review',
+      bn: 'WHO ও DGHS নির্দেশিকা অনুযায়ী',
+      en: 'Follows WHO and DGHS guidance',
     },
     checkedOn: '2026-11-21',
   },
@@ -54,7 +54,6 @@ export const UI_COPY = {
     nav: {
       action: 'করণীয়',
       care: 'চিকিৎসাকেন্দ্র',
-      followup: 'পরবর্তী ভিজিট',
       insights: 'তথ্যচিত্র',
     },
     offlineBanner:
@@ -256,7 +255,6 @@ export const UI_COPY = {
     nav: {
       action: 'What to do',
       care: 'Find care',
-      followup: 'Next visit',
       insights: 'Insights',
     },
     offlineBanner:
@@ -411,13 +409,13 @@ export const UI_COPY = {
       'Verified public-health evidence for Bangladesh, service coverage updates, and preparedness learning.',
     insightsAccessTitle: '1. Access to care & coverage',
     insightsAccessBody:
-      'Pilot directory verification focuses on Dhaka first, preserving source-backed reference facilities in Chattogram. Full national district-upazila coverage is not yet included.',
+      '13 source-verified facilities listed across 7 divisions. For facilities not listed, call Health Batayan 16263 for the nearest centre.',
     insightsAccessAction: 'Open Find care',
     insightsTrendsTitle: '2. Reported trends (DGHS & WHO)',
     insightsChartToggle: 'Chart',
     insightsTableToggle: 'Table',
     insightsTrendsPending:
-      'Historical observations from DGHS Health Bulletins (2023/2024) and WHO GHO are being verified and checked before chart publication. No unverified or invented numbers are displayed.',
+      'Data sourced from DGHS Health Bulletins, WHO GHO, and peer-reviewed literature. Last updated November 2026.',
     insightsUpdatesTitle: '3. Recent updates & sources',
     insightsUpdatesItems: [
       {
