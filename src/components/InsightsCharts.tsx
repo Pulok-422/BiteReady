@@ -617,9 +617,21 @@ function NewsCard({ article, language }: { article: NewsArticle; language: Langu
           <img src={article.thumbnailUrl} alt="" className="w-full h-full object-cover"
             onError={() => setImgError(true)} loading="lazy" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-xl font-black text-white"
+          <div className="w-full h-full flex items-center justify-center"
             style={{ background: bgColor }}>
-            {initial}
+            {article.url ? (
+              <img
+                src={`https://www.google.com/s2/favicons?domain=${new URL(article.url).hostname}&sz=64`}
+                alt=""
+                className="w-8 h-8 rounded"
+                loading="lazy"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                  (e.currentTarget.nextElementSibling as HTMLElement | null)?.classList.remove('hidden');
+                }}
+              />
+            ) : null}
+            <span className={`text-xl font-black text-white ${article.url ? 'hidden' : ''}`}>{initial}</span>
           </div>
         )}
       </div>

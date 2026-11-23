@@ -4,6 +4,7 @@ import type { Language } from '../i18n/translations';
 interface Props {
   language: Language;
   onFindCare: () => void;
+  onCategoryResult?: (level: 'I' | 'II' | 'III') => void;
 }
 
 type AnimalType = 'dog' | 'cat' | 'bat' | 'monkey' | 'jackal' | 'other';
@@ -38,7 +39,7 @@ const ANIMAL_OPTIONS: { id: AnimalType; labelBn: string; labelEn: string; emoji:
   { id: 'other', labelBn: 'অন্যান্য', labelEn: 'Other animal', emoji: '🐾' },
 ];
 
-export function AnimalTriage({ language: lang, onFindCare }: Props) {
+export function AnimalTriage({ language: lang, onFindCare, onCategoryResult }: Props) {
   const [step, setStep] = useState<'animal' | 'wound' | 'site' | 'result'>('animal');
   const [animal, setAnimal] = useState<AnimalType | null>(null);
   const [wound, setWound] = useState<WoundType | null>(null);
@@ -134,7 +135,14 @@ export function AnimalTriage({ language: lang, onFindCare }: Props) {
                 { id: 'trunk_leg' as SiteType, labelBn: 'পেট, পিঠ বা পা', labelEn: 'Trunk or leg' },
               ].map((opt) => (
                 <button key={opt.id} type="button"
-                  onClick={() => { setSite(opt.id); setStep('result'); }}
+                  onClick={() => {
+                    setSite(opt.id);
+                    setStep('result');
+                    if (animal && wound) {
+                      const cat = getCategory(animal, wound, opt.id);
+                      onCategoryResult?.(cat.level);
+                    }
+                  }}
                   className="w-full text-left rounded-xl border border-[#172724]/20 bg-[#F7F5EF] px-4 py-3 text-sm font-medium text-[#172724] hover:border-[#145B52] hover:bg-[#145B52]/5 transition-colors min-h-12"
                 >
                   {bn ? opt.labelBn : opt.labelEn}

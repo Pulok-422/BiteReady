@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SEARCH_AREA_OPTIONS,
   searchPublishedCare,
@@ -21,10 +21,14 @@ import {
   loadInitialPublishedState,
   submitModerationReportToFirestore,
   subscribePublishedFacilities,
+  subscribeShortageQueue,
   type PublishedDirectoryState,
+  type ShortageQueueItem,
 } from './services/directoryStore';
 import { VoiceNavigation } from './VoiceNavigation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { AITriage } from './components/AITriage';
+import { SymptomChecker } from './components/SymptomChecker';
 import {
   CLINICAL_GUIDANCE_META,
   UI_COPY,
@@ -51,7 +55,9 @@ import { WashIllustration } from './components/WashIllustration';
 import { WashTimer } from './components/WashTimer';
 import { AnimalTriage } from './components/AnimalTriage';
 import { PEPCalculator } from './components/PEPCalculator';
-import { InsightsCharts } from './components/InsightsCharts';
+const InsightsCharts = lazy(() =>
+  import('./components/InsightsCharts').then(m => ({ default: m.InsightsCharts }))
+);
 import { AdminDashboard } from './components/AdminDashboard';
 import { VoiceGuide } from './components/VoiceGuide';
 
@@ -148,6 +154,11 @@ export default function App() {
     }
   });
   const [screen, setScreen] = useState<Screen>(initialRoute.screen);
+  const [aiTriageCategory, setAiTriageCategory] = useState<'I' | 'II' | 'III' | 'UNKNOWN' | null>(null);
+  const [manualTriageCategory, setManualTriageCategory] = useState<'I' | 'II' | 'III' | null>(null);
+  const [adminTapCount, setAdminTapCount] = useState(0);
+  const [showAdminLinks, setShowAdminLinks] = useState(false);
+  const [shortageItems, setShortageItems] = useState<ShortageQueueItem[]>([]);
   const [originMode, setOriginMode] = useState<OriginMode>('none');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('');
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(
@@ -213,6 +224,14 @@ export default function App() {
 
   useEffect(() => {
     const unsub = subscribePublishedFacilities(setDirectoryState);
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    // Subscribe to shortage queue — only confirmed shortages matter for the badge
+    const unsub = subscribeShortageQueue((items) => {
+      setShortageItems(items.filter(i => i.is_shortage === true));
+    });
     return () => unsub();
   }, []);
 
@@ -541,7 +560,13 @@ export default function App() {
           <button
             type="button"
             className="min-h-11 inline-flex items-center text-xl font-bold tracking-tight text-[#145B52]"
-            onClick={() => openScreen('action')}
+            onClick={() => {
+              openScreen('action');
+              // Secret: 5 rapid taps reveals admin links
+              const next = adminTapCount + 1;
+              setAdminTapCount(next);
+              if (next >= 5) { setShowAdminLinks(true); setAdminTapCount(0); }
+            }}
           >
             {t.brand}
           </button>
@@ -563,19 +588,26 @@ export default function App() {
           >
             {(Object.keys(t.nav) as Array<keyof typeof t.nav>).map((key) => {
               const active = screen === key;
+              const hasShortage = key === 'care' && shortageItems.length > 0;
               return (
                 <button
                   key={key}
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => openScreen(key)}
-                  className={`min-h-11 rounded-lg px-1.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-center transition-colors whitespace-nowrap ${
+                  className={`relative min-h-11 rounded-lg px-1.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-center transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-[#145B52] text-white'
                       : 'text-[#172724] hover:bg-[#172724]/8'
                   }`}
                 >
                   {t.nav[key]}
+                  {hasShortage && (
+                    <span
+                      aria-label={language === 'bn' ? 'ভ্যাকসিন ঘাটতি সতর্কতা' : 'Shortage alert'}
+                      className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -615,7 +647,11 @@ export default function App() {
                 tabIndex={-1}
                 className="text-2xl sm:text-4xl font-bold tracking-tight text-[#172724]"
               >
-                {t.actionHeading}
+                {aiTriageCategory && aiTriageCategory !== 'UNKNOWN'
+                  ? (language === 'bn'
+                      ? `ক্যাটাগরি ${aiTriageCategory} — ${aiTriageCategory === 'III' ? 'এখনই চিকিৎসা নিন' : aiTriageCategory === 'II' ? 'টিকা নিতে হবে' : 'ক্ষত পরিষ্কার করুন'}`
+                      : `Category ${aiTriageCategory} — ${aiTriageCategory === 'III' ? 'Seek care immediately' : aiTriageCategory === 'II' ? 'Vaccination needed' : 'Clean the wound'}`)
+                  : t.actionHeading}
               </h1>
 
               {/* Primary immediate-action block: Step 1 + Illustration + Primary Find Care CTA */}
@@ -680,12 +716,25 @@ export default function App() {
               </div>
             </section>
 
-            {/* Animal triage wizard */}
+            {/* AI Triage — primary, shown first */}
+            <section className="space-y-2 border-t border-[#172724]/15 pt-4">
+              <AITriage
+                language={language}
+                onFindCare={() => openScreen('care')}
+                onCategoryResult={(cat) => setAiTriageCategory(cat)}
+              />
+            </section>
+
+            {/* Manual WHO triage wizard — fallback / confirmation */}
             <section className="space-y-2 border-t border-[#172724]/15 pt-4">
               <h2 className="text-sm font-bold text-[#172724]">
-                {language === 'bn' ? 'ক্ষতের ধরন যাচাই করুন (ক্যাটাগরি নির্ণয়)' : 'Check wound category (WHO triage)'}
+                {language === 'bn' ? 'ম্যানুয়াল ক্যাটাগরি চেক (WHO ট্রায়াজ)' : 'Manual category check (WHO triage)'}
               </h2>
-              <AnimalTriage language={language} onFindCare={() => openScreen('care')} />
+              <AnimalTriage
+                language={language}
+                onFindCare={() => openScreen('care')}
+                onCategoryResult={(level) => setManualTriageCategory(level)}
+              />
             </section>
 
             {/* Quiet follow-up + calling strip */}
@@ -765,6 +814,12 @@ export default function App() {
               <p className="text-sm text-[#92400E] bg-[#FFFBEB] border border-[#F59E0B]/40 rounded-lg px-3.5 py-2.5 leading-relaxed">
                 {t.coverageNotice}
               </p>
+              {directoryState.source === 'baseline' && (
+                <div className="flex items-center gap-2 text-xs text-[#172724]/60 animate-pulse">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#145B52]/50 animate-pulse" />
+                  <span>{language === 'bn' ? 'সর্বশেষ তথ্য লোড হচ্ছে…' : 'Syncing latest facility data…'}</span>
+                </div>
+              )}
             </div>
 
             {/* Explicit 3-choice origin bar + Radius + District + List/Map switch */}
@@ -1619,23 +1674,33 @@ export default function App() {
               </section>
             )}
 
-            {/* Missed dose warning */}
-            <div className="rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 px-3.5 py-2.5 text-xs text-[#92400E]">
-              <span className="font-bold">{language === 'bn' ? '⚠ ডোজ মিস করলে:' : '⚠ Missed a dose?'}</span>{' '}
-              {language === 'bn'
-                ? 'অবিলম্বে চিকিৎসাকেন্দ্রে যোগাযোগ করুন — আংশিক PEP কম সুরক্ষা দেয়।'
-                : 'Contact your clinic immediately — partial PEP provides reduced protection.'}
-            </div>
+            {/* PEP Calculator + symptom checker — only shown after PEP has started */}
+            {savedFollowUp && (
+              <>
+                {/* Missed dose warning */}
+                <div className="rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 px-3.5 py-2.5 text-xs text-[#92400E]">
+                  <span className="font-bold">{language === 'bn' ? '⚠ ডোজ মিস করলে:' : '⚠ Missed a dose?'}</span>{' '}
+                  {language === 'bn'
+                    ? 'অবিলম্বে চিকিৎসাকেন্দ্রে যোগাযোগ করুন — আংশিক PEP কম সুরক্ষা দেয়।'
+                    : 'Contact your clinic immediately — partial PEP provides reduced protection.'}
+                </div>
 
-            {/* PEP Calculator */}
-            <section className="border-t border-[#172724]/15 pt-5">
-              <PEPCalculator language={language} />
-            </section>
-            <p className="text-xs text-[#172724]/60">
-              {language === 'bn'
-                ? 'সূচি WHO Essen ID প্রোটোকল অনুযায়ী তৈরি। চিকিৎসকের দেওয়া সূচি সর্বদা অনুসরণ করুন।'
-                : 'Schedule generated from WHO Essen intradermal protocol. Always confirm with your clinician.'}
-            </p>
+                {/* PEP Calculator with WhatsApp share */}
+                <section className="border-t border-[#172724]/15 pt-5">
+                  <PEPCalculator language={language} />
+                </section>
+                <p className="text-xs text-[#172724]/60">
+                  {language === 'bn'
+                    ? 'সূচি WHO Essen ID প্রোটোকল অনুযায়ী তৈরি। চিকিৎসকের দেওয়া সূচি সর্বদা অনুসরণ করুন।'
+                    : 'Schedule generated from WHO Essen intradermal protocol. Always confirm with your clinician.'}
+                </p>
+
+                {/* AI Symptom Checker */}
+                <section className="border-t border-[#172724]/15 pt-5">
+                  <SymptomChecker language={language} onFindCare={() => openScreen('care')} />
+                </section>
+              </>
+            )}
           </div>
         )}
 
@@ -1655,7 +1720,15 @@ export default function App() {
               </p>
             </header>
 
-            <InsightsCharts language={language} onFindCare={() => openScreen('care')} />
+            <Suspense fallback={
+              <div className="space-y-4 animate-pulse">
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="h-48 rounded-xl bg-[#172724]/8" />
+                ))}
+              </div>
+            }>
+              <InsightsCharts language={language} onFindCare={() => openScreen('care')} />
+            </Suspense>
           </div>
         )}
 
@@ -1697,21 +1770,25 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => openScreen('staff')}
-              className="min-h-11 inline-flex items-center gap-1.5 text-sm font-medium text-[#172724]/80 hover:text-[#145B52] underline-offset-2 hover:underline"
-            >
-              <LockIcon className="w-4 h-4 shrink-0" />
-              <span>{t.footerStaff}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openScreen('admin')}
-              className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-[#172724]/50 hover:text-[#145B52] underline-offset-2 hover:underline"
-            >
-              <span>📊 Admin</span>
-            </button>
+            {showAdminLinks && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openScreen('staff')}
+                  className="min-h-11 inline-flex items-center gap-1.5 text-sm font-medium text-[#172724]/80 hover:text-[#145B52] underline-offset-2 hover:underline"
+                >
+                  <LockIcon className="w-4 h-4 shrink-0" />
+                  <span>{t.footerStaff}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openScreen('admin')}
+                  className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-[#172724]/50 hover:text-[#145B52] underline-offset-2 hover:underline"
+                >
+                  <span>📊 Admin</span>
+                </button>
+              </>
+            )}
           </div>
         </footer>
       </main>
