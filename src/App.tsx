@@ -486,6 +486,7 @@ export default function App() {
           if (ev.reason === 'CONFIRMED') vaccineStatus = 'ok';
           else if (ev.reason === 'CONFIRMED_STOCKOUT') vaccineStatus = 'shortage';
         }
+        const result = results.find(r => r.facility.id === facility.id);
         return {
           id: facility.id,
           name: facility.name,
@@ -495,6 +496,8 @@ export default function App() {
           lng: dirInfo.destinationLng,
           usedEntrancePin: dirInfo.usedEntrancePin,
           clinicCounterName: facility.arrivalDetails.clinicCounterName,
+          phone: facility.contact?.phone ?? undefined,
+          distanceKm: result?.distanceKm ?? undefined,
           vaccineStatus,
         };
       }),
@@ -511,33 +514,64 @@ export default function App() {
         {t.skipToMain}
       </a>
 
-      {/* Compact BiteReady header + বাংলা / English switch + 4 main tabs */}
+      {/* Compact BiteReady header + বাংলা / English switch + main tabs */}
       <header className="no-print border-b border-[#172724]/12 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-          <button
-            type="button"
-            className="min-h-11 inline-flex items-center text-xl font-bold tracking-tight text-[#145B52]"
-            onClick={() => {
-              openScreen('action');
-              // Secret: 5 rapid taps reveals admin links
-              const next = adminTapCount + 1;
-              setAdminTapCount(next);
-              if (next >= 5) { setShowAdminLinks(true); setAdminTapCount(0); }
-            }}
-          >
-            {t.brand}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="min-h-11 inline-flex items-center text-xl font-bold tracking-tight text-[#145B52]"
+              onClick={() => {
+                openScreen('action');
+                const next = adminTapCount + 1;
+                setAdminTapCount(next);
+                if (next >= 5) { setShowAdminLinks(true); setAdminTapCount(0); }
+              }}
+            >
+              {t.brand}
+            </button>
+            {/* Online/offline status dot */}
+            <span
+              title={online ? 'Online' : 'Offline — cached data shown'}
+              className={`w-2 h-2 rounded-full flex-shrink-0 ${online ? 'bg-green-400' : 'bg-amber-400 animate-pulse'}`}
+            />
+          </div>
 
-          {/* Single pill language toggle — shows the OTHER language */}
-          <button
-            type="button"
-            lang={language === 'bn' ? 'en' : 'bn'}
-            aria-label={language === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}
-            onClick={() => setLanguage(language === 'bn' ? 'en' : 'bn')}
-            className="lg:order-last min-h-9 rounded-full border border-[#172724]/25 bg-white px-3.5 py-1.5 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8 transition-colors whitespace-nowrap shadow-sm"
-          >
-            {language === 'bn' ? 'EN' : 'বাংলা'}
-          </button>
+          <div className="flex items-center gap-2 lg:order-last">
+            {/* Share the app */}
+            <button
+              type="button"
+              aria-label={language === 'bn' ? 'অ্যাপ শেয়ার করুন' : 'Share this app'}
+              title={language === 'bn' ? 'অ্যাপ শেয়ার করুন' : 'Share BiteReady'}
+              onClick={() => {
+                const shareData = {
+                  title: 'BiteReady',
+                  text: language === 'bn'
+                    ? 'পশুর কামড়ের পর কী করবেন? BiteReady-তে জানুন।'
+                    : 'What to do after an animal bite — BiteReady guides you step by step.',
+                  url: window.location.href,
+                };
+                if (navigator.share) {
+                  void navigator.share(shareData);
+                } else {
+                  void navigator.clipboard?.writeText(window.location.href);
+                }
+              }}
+              className="min-h-9 w-9 rounded-full border border-[#172724]/20 bg-white flex items-center justify-center text-sm text-[#145B52] hover:bg-[#145B52]/8 transition-colors shadow-sm"
+            >
+              ↗
+            </button>
+            {/* Language toggle */}
+            <button
+              type="button"
+              lang={language === 'bn' ? 'en' : 'bn'}
+              aria-label={language === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}
+              onClick={() => setLanguage(language === 'bn' ? 'en' : 'bn')}
+              className="min-h-9 rounded-full border border-[#172724]/25 bg-white px-3.5 py-1.5 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8 transition-colors whitespace-nowrap shadow-sm"
+            >
+              {language === 'bn' ? 'EN' : 'বাংলা'}
+            </button>
+          </div>
 
           <nav
             aria-label={t.mainNavLabel}
@@ -577,28 +611,17 @@ export default function App() {
         className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6"
       >
         {!online && (
-          <p
-            role="status"
-            className="rounded-lg border border-[#F59E0B]/50 bg-[#FFFBEB] px-3.5 py-2.5 text-sm font-medium text-[#92400E]"
-          >
+          <p role="status" className="rounded-lg border border-[#F59E0B]/30 bg-[#FFFBEB]/70 px-3 py-2 text-xs font-medium text-[#92400E] flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
             {t.offlineBanner}
           </p>
         )}
 
-        {/* TAB 1: WHAT TO DO / করণীয় — Step 1 + Find Care CTA visible together on narrow phone */}
+        {/* TAB 1: WHAT TO DO */}
         {screen === 'action' && (
           <div className="max-w-3xl space-y-5 screen-enter">
-            <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-[#92400E]">
-              <a
-                href="tel:999"
-                className="inline-flex items-center gap-1.5 font-bold text-[#991B1B] underline underline-offset-2"
-              >
-                <AlertIcon className="w-4 h-4 shrink-0" />
-                <span>{t.emergencyCompact}</span>
-              </a>
-            </div>
-
-            <section className="space-y-3">
+            {/* Heading + emergency */}
+            <div className="flex items-start justify-between gap-3">
               <h1
                 ref={heading}
                 tabIndex={-1}
@@ -610,8 +633,20 @@ export default function App() {
                       : `Category ${aiTriageCategory} — ${aiTriageCategory === 'III' ? 'Seek care immediately' : aiTriageCategory === 'II' ? 'Vaccination needed' : 'Clean the wound'}`)
                   : t.actionHeading}
               </h1>
+              <a href="tel:999"
+                className="flex-shrink-0 inline-flex items-center gap-1 text-xs font-bold text-[#991B1B] border border-[#FECACA] bg-[#FEF2F2] rounded-lg px-2.5 py-1.5 hover:bg-[#FEE2E2]">
+                <AlertIcon className="w-3.5 h-3.5 shrink-0" />
+                999
+              </a>
+            </div>
 
-              {/* Primary immediate-action block: Step 1 + Illustration + Primary Find Care CTA */}
+            {/* WASH TIMER — prominent, top of screen */}
+            <div className="rounded-xl border-2 border-[#145B52]/30 bg-white p-4">
+              <WashTimer language={language} />
+            </div>
+
+            <section className="space-y-3">
+              {/* Step 1 detail + illustration + Find Care CTA */}
               <div className="rounded-xl border border-[#145B52]/25 bg-white p-4 sm:p-5 space-y-3">
                 <h2 className="text-base sm:text-lg font-bold text-[#145B52]">
                   {t.step1Title}
@@ -620,7 +655,7 @@ export default function App() {
                   {t.step1Detail}
                 </p>
                 <WashIllustration language={language} />
-                <WashTimer language={language} />
+
 
                 <div className="no-print pt-1 flex flex-wrap items-center gap-3">
                   <button
@@ -768,29 +803,17 @@ export default function App() {
               >
                 {t.careHeading}
               </h1>
-              <p className="text-sm text-[#92400E] bg-[#FFFBEB] border border-[#F59E0B]/40 rounded-lg px-3.5 py-2.5 leading-relaxed">
-                {t.coverageNotice}
-              </p>
               {directoryState.source === 'baseline' && (
-                <div className="flex items-center gap-2 text-xs text-[#172724]/60 animate-pulse">
-                  <span className="inline-block w-2 h-2 rounded-full bg-[#145B52]/50 animate-pulse" />
+                <div className="flex items-center gap-1.5 text-xs text-[#172724]/50">
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#145B52]/40 animate-pulse" />
                   <span>{language === 'bn' ? 'সর্বশেষ তথ্য লোড হচ্ছে…' : 'Syncing latest facility data…'}</span>
                 </div>
               )}
             </div>
 
-            {/* Explicit 3-choice origin bar + Radius + District + List/Map switch */}
-            <section className="border-y border-[#172724]/12 py-4 space-y-3.5">
-              <div className="space-y-0.5">
-                <h2 className="text-sm font-bold text-[#172724]">
-                  {t.originHeading}
-                </h2>
-                <p className="text-xs sm:text-sm text-[#172724]/80">
-                  {t.originHelper}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
+            {/* Compact location + filter bar */}
+            <section className="border-y border-[#172724]/12 py-3 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={locate}
@@ -806,25 +829,35 @@ export default function App() {
                   <span>{locating ? t.locating : t.useMyLocation}</span>
                 </button>
 
-                <button
-                  type="button"
-                  aria-pressed={originMode === 'area'}
-                  onClick={() => {
-                    setLocationError(false);
-                    setOriginMode('area');
-                    if (!selectedAreaId) {
-                      chooseAreaOrigin('dhaka-shahbagh');
-                    }
-                  }}
-                  className={`min-h-11 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold ${
-                    originMode === 'area'
-                      ? 'border-[#145B52] bg-[#145B52] text-white'
-                      : 'border-[#172724]/25 bg-white text-[#172724] hover:bg-[#F2EFE6]'
-                  }`}
-                >
-                  <MapPinIcon className="w-4 h-4 shrink-0" />
-                  <span>{t.originModeArea}</span>
-                </button>
+                {/* Area dropdown — inline when selected */}
+                {originMode === 'area' ? (
+                  <select
+                    value={selectedAreaId}
+                    onChange={(e) => chooseAreaOrigin(e.target.value)}
+                    className="min-h-10 rounded-lg border border-[#145B52] bg-[#145B52] text-white px-3 py-2 text-sm font-semibold"
+                  >
+                    <option value="" className="bg-white text-[#172724]">{t.chooseAreaPlaceholder}</option>
+                    {SEARCH_AREA_OPTIONS.map((area) => (
+                      <option key={area.id} value={area.id} className="bg-white text-[#172724]">
+                        {area.label[language]}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <button
+                    type="button"
+                    aria-pressed={false}
+                    onClick={() => {
+                      setLocationError(false);
+                      setOriginMode('area');
+                      if (!selectedAreaId) chooseAreaOrigin('dhaka-shahbagh');
+                    }}
+                    className="min-h-10 inline-flex items-center gap-1.5 rounded-lg border border-[#172724]/25 bg-white px-3 py-2 text-sm font-semibold text-[#172724] hover:bg-[#F2EFE6]"
+                  >
+                    <MapPinIcon className="w-4 h-4 shrink-0" />
+                    <span>{t.originModeArea}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -833,12 +866,10 @@ export default function App() {
                     setLocationError(false);
                     setOriginMode('pin');
                     setSelectedAreaId('');
-                    if (!position) {
-                      setPosition({ lat: 23.745, lng: 90.395 });
-                    }
+                    if (!position) setPosition({ lat: 23.745, lng: 90.395 });
                     setCareViewMode('map');
                   }}
-                  className={`min-h-11 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold ${
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold ${
                     originMode === 'pin'
                       ? 'border-[#145B52] bg-[#145B52] text-white'
                       : 'border-[#172724]/25 bg-white text-[#172724] hover:bg-[#F2EFE6]'
@@ -848,36 +879,36 @@ export default function App() {
                   <span>{t.originModePin}</span>
                 </button>
 
-                {originMode !== 'none' && (
-                  <button
-                    type="button"
-                    onClick={clearOriginSelection}
-                    className="min-h-11 rounded-lg border border-[#172724]/20 px-3 py-2 text-xs font-semibold text-[#172724]/80 hover:bg-[#F2EFE6]"
+                {/* District + radius compact inline */}
+                <div className="flex items-center gap-2 ml-auto">
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value as DistrictFilter)}
+                    className="min-h-10 rounded-lg border border-[#172724]/20 bg-white px-2 py-2 text-xs font-medium text-[#172724]"
                   >
-                    {t.clearOriginButton}
-                  </button>
-                )}
-              </div>
-
-              {originMode === 'area' && (
-                <div className="flex flex-wrap items-end gap-3 pt-1">
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-[#172724] min-w-[240px]">
-                    <span>{t.chooseAreaLabel}</span>
-                    <select
-                      value={selectedAreaId}
-                      onChange={(e) => chooseAreaOrigin(e.target.value)}
-                      className="min-h-11 rounded-lg border border-[#172724]/25 bg-white px-3 py-2 text-sm font-medium text-[#172724]"
-                    >
-                      <option value="">{t.chooseAreaPlaceholder}</option>
-                      {SEARCH_AREA_OPTIONS.map((area) => (
-                        <option key={area.id} value={area.id}>
-                          {area.label[language]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <option value="all">{t.allDistricts}</option>
+                    <option value="dhaka">{t.dhakaOnly}</option>
+                    <option value="chattogram">{t.chattogramOnly}</option>
+                  </select>
+                  <select
+                    value={radiusKm}
+                    onChange={(e) => setRadiusKm(Number(e.target.value) as 15 | 25 | 50)}
+                    className="min-h-10 rounded-lg border border-[#172724]/20 bg-white px-2 py-2 text-xs font-medium text-[#172724]"
+                  >
+                    <option value={15}>15 km</option>
+                    <option value={25}>25 km</option>
+                    <option value={50}>50 km</option>
+                  </select>
+                  {originMode !== 'none' && (
+                    <button
+                      type="button"
+                      onClick={clearOriginSelection}
+                      title={t.clearOriginButton}
+                      className="min-h-10 w-10 rounded-lg border border-[#172724]/20 flex items-center justify-center text-sm text-[#172724]/60 hover:bg-[#F2EFE6]"
+                    >✕</button>
+                  )}
                 </div>
-              )}
+              </div>
 
               {originMode === 'pin' && (
                 <div className="rounded-lg border border-[#145B52]/25 bg-white p-3 space-y-2 text-xs text-[#172724]">
@@ -901,80 +932,37 @@ export default function App() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-[#172724]">
-                  <span>{t.districtLabel}</span>
-                  <select
-                    className="min-h-11 rounded-lg border border-[#172724]/25 bg-white px-3 py-2 text-sm font-medium text-[#172724]"
-                    value={district}
-                    onChange={(event) =>
-                      changeDistrict(event.target.value as DistrictFilter)
-                    }
-                  >
-                    <option value="all">{t.allDistricts}</option>
-                    <option value="dhaka">{language === 'bn' ? 'ঢাকা বিভাগ' : 'Dhaka division'}</option>
-                    <option value="chattogram">{language === 'bn' ? 'চট্টগ্রাম বিভাগ' : 'Chattogram division'}</option>
-                    <option value="mymensingh">{language === 'bn' ? 'ময়মনসিংহ বিভাগ' : 'Mymensingh division'}</option>
-                    <option value="rajshahi">{language === 'bn' ? 'রাজশাহী বিভাগ' : 'Rajshahi division'}</option>
-                    <option value="rangpur">{language === 'bn' ? 'রংপুর বিভাগ' : 'Rangpur division'}</option>
-                    <option value="khulna">{language === 'bn' ? 'খুলনা বিভাগ' : 'Khulna division'}</option>
-                    <option value="barishal">{language === 'bn' ? 'বরিশাল বিভাগ' : 'Barishal division'}</option>
-                    <option value="sylhet">{language === 'bn' ? 'সিলেট বিভাগ' : 'Sylhet division'}</option>
-                  </select>
-                </label>
-
-                {searchOutput.hasActiveOrigin && (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-[#172724]">
-                    <span>{t.radiusLabel}</span>
-                    <select
-                      className="min-h-11 rounded-lg border border-[#172724]/25 bg-white px-3 py-2 text-sm font-medium tabular-nums text-[#172724]"
-                      value={radiusKm}
-                      onChange={(event) =>
-                        setRadiusKm(Number(event.target.value) as 15 | 25 | 50)
-                      }
-                    >
-                      <option value={15}>15 {t.distanceUnit}</option>
-                      <option value={25}>25 {t.distanceUnit}</option>
-                      <option value={50}>50 {t.distanceUnit}</option>
-                    </select>
-                  </label>
-                )}
-
-                <div
-                  role="group"
-                  aria-label={`${t.listTabLabel} / ${t.mapTabLabel}`}
-                  className="lg:hidden inline-flex rounded-lg border border-[#172724]/20 bg-white p-0.5"
+              {/* List / Map toggle (mobile only) */}
+              <div
+                role="group"
+                aria-label={`${t.listTabLabel} / ${t.mapTabLabel}`}
+                className="lg:hidden inline-flex rounded-lg border border-[#172724]/20 bg-white p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={careViewMode === 'list'}
+                  onClick={() => setCareViewMode('list')}
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${
+                    careViewMode === 'list' ? 'bg-[#145B52] text-white' : 'text-[#172724]'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={careViewMode === 'list'}
-                    onClick={() => setCareViewMode('list')}
-                    className={`min-h-11 inline-flex items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${
-                      careViewMode === 'list'
-                        ? 'bg-[#145B52] text-white'
-                        : 'text-[#172724]'
-                    }`}
-                  >
-                    <ListIcon className="w-4 h-4 shrink-0" />
-                    <span>{t.listTabLabel}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={careViewMode === 'map'}
-                    onClick={() => setCareViewMode('map')}
-                    className={`min-h-11 inline-flex items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${
-                      careViewMode === 'map'
-                        ? 'bg-[#145B52] text-white'
-                        : 'text-[#172724]'
-                    }`}
-                  >
-                    <MapIcon className="w-4 h-4 shrink-0" />
-                    <span>{t.mapTabLabel}</span>
-                  </button>
-                </div>
+                  <ListIcon className="w-4 h-4 shrink-0" />
+                  <span>{t.listTabLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={careViewMode === 'map'}
+                  onClick={() => setCareViewMode('map')}
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${
+                    careViewMode === 'map' ? 'bg-[#145B52] text-white' : 'text-[#172724]'
+                  }`}
+                >
+                  <MapIcon className="w-4 h-4 shrink-0" />
+                  <span>{t.mapTabLabel}</span>
+                </button>
               </div>
 
-              <p className="text-xs text-[#172724]/70">{t.locationPrivacy}</p>
+              <p className="text-xs text-[#172724]/60">{t.locationPrivacy}</p>
               {locationError && (
                 <p role="status" className="text-sm font-medium text-[#92400E]">
                   {t.locationUnavailable}
@@ -1020,15 +1008,32 @@ export default function App() {
                   </div>
 
                   {results.length === 0 ? (
-                    <div className="p-5 space-y-3 text-sm text-[#172724]">
-                      <p>{t.emptyResults}</p>
-                      <a
-                        href="tel:16263"
-                        className="min-h-11 inline-flex items-center gap-2 rounded-lg bg-[#145B52] px-4 py-2 text-sm font-semibold text-white"
-                      >
-                        <PhoneIcon className="w-4 h-4 shrink-0" />
-                        <span>{t.healthHotline}</span>
-                      </a>
+                    <div className="p-5 space-y-4 text-sm text-[#172724]">
+                      <div className="text-3xl">📍</div>
+                      <div>
+                        <p className="font-bold text-base text-[#172724] mb-1">
+                          {language === 'bn' ? 'এই এলাকায় কোনো যাচাইকৃত কেন্দ্র নেই' : 'No verified facility found nearby'}
+                        </p>
+                        <p className="text-sm text-[#172724]/70">
+                          {language === 'bn'
+                            ? 'অনুসন্ধান পরিধি বাড়ান বা নিচের হটলাইনে ফোন করুন — তারা আপনার কাছের কেন্দ্রের তথ্য দিতে পারবেন।'
+                            : 'Try increasing the search radius, or call the hotline below — they can direct you to the nearest public facility.'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        <a href="tel:16263"
+                          className="min-h-11 inline-flex items-center gap-2 rounded-xl bg-[#145B52] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0F463F]">
+                          <PhoneIcon className="w-4 h-4 shrink-0" />
+                          <span>📞 {t.healthHotline}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setRadiusKm(50)}
+                          className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-[#145B52] px-4 py-2.5 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/5"
+                        >
+                          {language === 'bn' ? '↔ ৫০ কিমিতে খুঁজুন' : '↔ Search 50 km radius'}
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     results.map(({ facility, distanceKm, distanceKind, roadDurationMinutes }, index) => {
@@ -1614,18 +1619,15 @@ export default function App() {
               </section>
             )}
 
-            {/* PEP Calculator + symptom checker — only shown after PEP has started */}
+            {/* PEP Calculator — only shown after PEP has started */}
             {savedFollowUp && (
               <>
-                {/* Missed dose warning */}
                 <div className="rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 px-3.5 py-2.5 text-xs text-[#92400E]">
                   <span className="font-bold">{language === 'bn' ? '⚠ ডোজ মিস করলে:' : '⚠ Missed a dose?'}</span>{' '}
                   {language === 'bn'
                     ? 'অবিলম্বে চিকিৎসাকেন্দ্রে যোগাযোগ করুন — আংশিক PEP কম সুরক্ষা দেয়।'
                     : 'Contact your clinic immediately — partial PEP provides reduced protection.'}
                 </div>
-
-                {/* PEP Calculator with WhatsApp share */}
                 <section className="border-t border-[#172724]/15 pt-5">
                   <PEPCalculator language={language} />
                 </section>
@@ -1634,13 +1636,13 @@ export default function App() {
                     ? 'সূচি WHO Essen ID প্রোটোকল অনুযায়ী তৈরি। চিকিৎসকের দেওয়া সূচি সর্বদা অনুসরণ করুন।'
                     : 'Schedule generated from WHO Essen intradermal protocol. Always confirm with your clinician.'}
                 </p>
-
-                {/* AI Symptom Checker */}
-                <section className="border-t border-[#172724]/15 pt-5">
-                  <SymptomChecker language={language} onFindCare={() => openScreen('care')} />
-                </section>
               </>
             )}
+
+            {/* AI Symptom Checker — always visible, not gated by PEP save */}
+            <section className="border-t border-[#172724]/15 pt-5">
+              <SymptomChecker language={language} onFindCare={() => openScreen('care')} />
+            </section>
           </div>
         )}
 
