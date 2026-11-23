@@ -1224,22 +1224,21 @@ export default function App() {
                                 </span>
                               </a>
 
-                              {online ? (
-                                <a
-                                  href={directionsInfo.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title={t.directionsExternalHint}
-                                  className="min-h-11 inline-flex items-center gap-2 rounded-lg border border-[#145B52] bg-white px-4 py-2 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8"
-                                >
-                                  <DirectionsIcon className="w-4 h-4 shrink-0" />
-                                  <span>{t.directionsButton}</span>
-                                </a>
-                              ) : (
-                                <span className="min-h-11 inline-flex items-center rounded-lg border border-[#172724]/15 bg-[#F7F5EF] px-3 py-2 text-xs font-medium text-[#172724]/75">
-                                  {t.directionsOffline}
-                                </span>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  selectFacility(facility.id);
+                                  setCareViewMode('map');
+                                  // Scroll to map panel
+                                  setTimeout(() => {
+                                    document.getElementById('facility-map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                  }, 100);
+                                }}
+                                className="min-h-11 inline-flex items-center gap-2 rounded-lg border border-[#145B52] bg-white px-4 py-2 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/8"
+                              >
+                                <DirectionsIcon className="w-4 h-4 shrink-0" />
+                                <span>{t.directionsButton}</span>
+                              </button>
 
                               <button
                                 type="button"
@@ -1469,6 +1468,7 @@ export default function App() {
               </div>
 
               <div
+                id="facility-map-panel"
                 className={`lg:col-span-5 lg:sticky lg:top-4 ${
                   careViewMode === 'list' ? 'hidden lg:block' : 'block'
                 }`}
