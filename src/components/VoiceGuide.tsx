@@ -1,14 +1,8 @@
 /**
- * VoiceGuide — speaks key instructions aloud using Web Speech API (SpeechSynthesis).
- * Falls back gracefully if no Bengali or English voice is available.
- *
- * Usage: drop <VoiceGuide language={language} screen={screen} timerActive={timerActive} />
- * anywhere; it renders a floating speaker button.
- *
- * The component exposes an imperative `speak(text)` path so the WashTimer can
- * trigger milestone announcements (10 min, 5 min, done).
+ * VoiceGuide — plays pre-generated ElevenLabs MP3s (Sarah, multilingual v2).
+ * Falls back to Web Speech API if audio playback fails.
+ * Floating speaker button, mute toggle, screen-aware scripts.
  */
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../i18n/translations';
 
@@ -17,236 +11,261 @@ type Screen = 'action' | 'care' | 'followup' | 'insights' | 'admin';
 interface Props {
   language: Language;
   screen: Screen;
-  timerSecondsLeft?: number; // passed from WashTimer
+  timerSecondsLeft?: number;
 }
 
-// ─────────────────────────────────────────────────────────────
-// SCRIPT content for each screen + language
-// ─────────────────────────────────────────────────────────────
-const SCRIPTS: Record<Screen, Record<Language, string[]>> = {
+// ── MP3 file keys per screen ──────────────────────────────────────────────────
+const AUDIO_SCRIPTS: Record<Screen, Record<Language, string[]>> = {
   action: {
-    bn: [
-      'কুকুর কামড় দিলে বা আঁচড় দিলে সঙ্গে সঙ্গে সাবান ও প্রবহমান পানি দিয়ে ক্ষতটি অন্তত পনেরো মিনিট ধুয়ে ফেলুন।',
-      'রক্ত না বের হলেও বা শুধু আঁচড় লাগলেও ধোয়া বাধ্যতামূলক।',
-      'ধোয়ার পরপরই যত দ্রুত সম্ভব চিকিৎসকের কাছে যান।',
-      'ক্ষতে মরিচ, হলুদ, তেল বা কেরোসিন দেবেন না।',
-      'জলাতঙ্ক টিকা বা ইমিউনোগ্লোবুলিন লাগবে কিনা তা চিকিৎসকই ঠিক করবেন।',
-    ],
+    en: ['action_en_1', 'action_en_2', 'action_en_3', 'action_en_4', 'action_en_5'],
+    bn: ['action_bn_1', 'action_bn_2', 'action_bn_3', 'action_bn_4', 'action_bn_5'],
+  },
+  care: {
+    en: ['care_en_1', 'care_en_2', 'care_en_3', 'care_en_4'],
+    bn: ['care_bn_1', 'care_bn_2', 'care_bn_3', 'care_bn_4'],
+  },
+  followup: {
+    en: ['followup_en_1', 'followup_en_2', 'followup_en_3'],
+    bn: ['followup_bn_1', 'followup_bn_2', 'followup_bn_3'],
+  },
+  insights: { en: [], bn: [] },
+  admin: { en: [], bn: [] },
+};
+
+// Timer milestone keys
+const TIMER_AUDIO: Record<number, Record<Language, string>> = {
+  600: { en: 'timer_en_600', bn: 'timer_bn_600' },
+  300: { en: 'timer_en_300', bn: 'timer_bn_300' },
+  0:   { en: 'timer_en_done', bn: 'timer_bn_done' },
+};
+
+// Fallback text for Web Speech API
+const FALLBACK_SCRIPTS: Record<Screen, Record<Language, string[]>> = {
+  action: {
     en: [
-      'If you have been bitten or scratched by a dog or animal, wash the wound immediately with soap and running water for at least 15 minutes.',
-      'Wash thoroughly even if there is no bleeding or only a scratch.',
-      'After washing, seek medical assessment as soon as possible.',
-      'Do not apply chilli, turmeric, oil, or kerosene to the wound.',
-      'A clinician will decide whether rabies vaccine or immunoglobulin is needed.',
+      'Stay calm. Wash the wound with soap and running water for at least 15 minutes.',
+      'Wash thoroughly even if there is no bleeding.',
+      'After washing, go to a doctor as soon as possible. Do not wait.',
+      'Do not apply chilli, turmeric, oil or kerosene to the wound.',
+      'A doctor will decide whether rabies vaccine is needed.',
+    ],
+    bn: [
+      'ঘাবড়াবেন না। সাবান ও প্রবহমান পানি দিয়ে ক্ষতটি অন্তত পনেরো মিনিট ধুয়ে ফেলুন।',
+      'রক্ত না বের হলেও ধোয়া বাধ্যতামূলক।',
+      'ধোয়ার পরপরই চিকিৎসকের কাছে যান।',
+      'ক্ষতে মরিচ, হলুদ, তেল বা কেরোসিন দেবেন না।',
+      'চিকিৎসকই ঠিক করবেন টিকা লাগবে কিনা।',
     ],
   },
   care: {
-    bn: [
-      'আপনার কাছের জলাতঙ্ক চিকিৎসাকেন্দ্র খুঁজতে জিপিএস বা এলাকা বেছে নিন।',
-      'যেকোনো কেন্দ্রে যাওয়ার আগে ফোন করে টিকার স্টক নিশ্চিত করুন।',
-      'বর্তমানে জাতীয় টিকা সংকট চলছে। সরাসরি যাওয়ার আগে ফোন করুন।',
-      'কাছের কেন্দ্র না পেলে স্বাস্থ্য বাতায়ন ষোল দুই ছয় তিন নম্বরে কল করুন।',
-    ],
     en: [
-      'Use GPS or choose an area to find your nearest rabies treatment centre.',
-      'Call ahead to confirm vaccine stock before travelling to any facility.',
+      'Use GPS or choose your area to find the nearest rabies treatment centre.',
+      'Call ahead to confirm vaccine stock before travelling.',
       'There is currently a nationwide vaccine shortage. Always call before travelling.',
-      'If no nearby centre is found, call Health Batayan on 16263.',
+      'If no centre is nearby, call Health Batayan on 16263.',
+    ],
+    bn: [
+      'কাছের চিকিৎসাকেন্দ্র খুঁজতে জিপিএস বা এলাকা বেছে নিন।',
+      'যাওয়ার আগে ফোন করে টিকার স্টক নিশ্চিত করুন।',
+      'সারাদেশে টিকার সংকট চলছে। আগে ফোন করুন।',
+      'কাছে কেন্দ্র না পেলে স্বাস্থ্য বাতায়ন ষোলো দুই ছয় তিনে ফোন করুন।',
     ],
   },
   followup: {
-    bn: [
-      'জলাতঙ্ক টিকার কোর্স সম্পন্ন করা অত্যন্ত জরুরি।',
-      'মাত্র সতেরো ভাগ রোগী পুরো কোর্স শেষ করেন। বাকিরা ঝুঁকিতে থাকেন।',
-      'প্রথম টিকার তারিখ দিলে পরবর্তী ডোজের তারিখ স্বয়ংক্রিয়ভাবে দেখা যাবে।',
-      'চিকিৎসকের দেওয়া প্রতিটি অ্যাপয়েন্টমেন্ট মিস করবেন না।',
-    ],
     en: [
-      'Completing the full rabies vaccine course is critical.',
+      'Completing the full vaccine course is essential. Do not stop after the first dose.',
       'Only 17 percent of patients complete the full course. The rest remain at risk.',
-      'Enter your Day Zero date to see all upcoming dose dates automatically.',
-      'Do not miss any clinician-scheduled appointment.',
+      'Enter your Day Zero date to see all upcoming dose dates.',
     ],
-  },
-  insights: {
     bn: [
-      'এই ট্যাবে বাংলাদেশে জলাতঙ্কের সর্বশেষ তথ্য ও সংকটের চিত্র রয়েছে।',
-      'প্রতি বছর বাংলাদেশে চার লাখের বেশি মানুষ জলাতঙ্ক টিকা নিতে হাসপাতালে যান।',
-      'আঠারোটিরও বেশি জেলায় টিকা সংকট নিশ্চিত হয়েছে।',
-    ],
-    en: [
-      'This tab shows the latest Bangladesh rabies data and crisis information.',
-      'Over 400,000 people seek rabies vaccine at public hospitals every year in Bangladesh.',
-      'More than 18 districts have confirmed vaccine shortages.',
+      'জলাতঙ্ক টিকার পুরো কোর্স শেষ করা জরুরি।',
+      'মাত্র সতেরো ভাগ রোগী পুরো কোর্স শেষ করেন।',
+      'প্রথম ডোজের তারিখ দিলে পরবর্তী সব ডোজের তারিখ দেখাবে।',
     ],
   },
-  admin: {
-    bn: ['এটি অ্যাডমিন প্যানেল।'],
-    en: ['This is the admin dashboard.'],
-  },
+  insights: { en: [], bn: [] },
+  admin: { en: [], bn: [] },
 };
 
-// Timer milestone announcements
-const TIMER_MILESTONES: Record<number, Record<Language, string>> = {
-  600: { // 10 min remaining
-    bn: 'দশ মিনিট বাকি। ধোয়া চালিয়ে যান।',
-    en: '10 minutes remaining. Keep washing.',
-  },
-  300: { // 5 min remaining
-    bn: 'পাঁচ মিনিট বাকি।',
-    en: '5 minutes remaining.',
-  },
-  60: { // 1 min remaining
-    bn: 'এক মিনিট বাকি।',
-    en: '1 minute remaining.',
-  },
-  0: { // done
-    bn: 'পনেরো মিনিট পূর্ণ হয়েছে। এখনই চিকিৎসকের কাছে যান।',
-    en: '15 minutes complete. Now go to a doctor immediately.',
-  },
-};
+function playMp3(key: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const audio = new Audio(`/audio/${key}.mp3`);
+    audio.onended = () => resolve();
+    audio.onerror = () => reject(new Error(`Failed: ${key}`));
+    audio.play().catch(reject);
+  });
+}
+
+function fallbackSpeak(text: string, lang: Language): void {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = lang === 'bn' ? 'bn-IN' : 'en-US';
+  utter.rate = 0.88;
+  utter.pitch = 0.95;
+  const voices = window.speechSynthesis.getVoices();
+  const match = voices.find(v =>
+    v.lang.startsWith(lang === 'bn' ? 'bn' : 'en') && v.name.toLowerCase().includes('female')
+  ) ?? voices.find(v => v.lang.startsWith(lang === 'bn' ? 'bn' : 'en'));
+  if (match) utter.voice = match;
+  window.speechSynthesis.speak(utter);
+}
 
 export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
   const [muted, setMuted] = useState<boolean>(() => {
     try { return localStorage.getItem('biteready-voice-muted') === 'true'; }
     catch { return false; }
   });
-  const [supported, setSupported] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [showHint, setShowHint] = useState<boolean>(() => {
     try { return !localStorage.getItem('biteready-voice-hint-shown'); }
     catch { return true; }
   });
+
+  const cancelRef = useRef(false);
   const spokenMilestones = useRef<Set<number>>(new Set());
-  const synthRef = useRef<SpeechSynthesis | null>(null);
-
-  useEffect(() => {
-    if ('speechSynthesis' in window) {
-      setSupported(true);
-      synthRef.current = window.speechSynthesis;
-    }
-  }, []);
-
-  const speak = useCallback((text: string) => {
-    if (!supported || muted || !synthRef.current) return;
-    // Cancel any ongoing speech
-    synthRef.current.cancel();
-
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = language === 'bn' ? 'bn-BD' : 'en-US';
-    utter.rate = 0.9;
-    utter.pitch = 1;
-
-    // Prefer a Bangla voice if available
-    const voices = synthRef.current.getVoices();
-    const targetLang = language === 'bn' ? 'bn' : 'en';
-    const match = voices.find(v => v.lang.startsWith(targetLang));
-    if (match) utter.voice = match;
-
-    utter.onstart = () => setSpeaking(true);
-    utter.onend = () => setSpeaking(false);
-    utter.onerror = () => setSpeaking(false);
-
-    synthRef.current.speak(utter);
-  }, [supported, muted, language]);
-
-  // Track screen changes — but do NOT auto-speak. User must tap the button.
-  // Exception: when WashTimer fires, it calls speakText directly (milestone announcements).
   const prevScreen = useRef<Screen | null>(null);
+
+  // Reset on screen change
   useEffect(() => {
-    // Reset spoken milestones on screen change
     if (prevScreen.current !== screen) {
       prevScreen.current = screen;
+      cancelRef.current = true;
       spokenMilestones.current.clear();
-      // Cancel any ongoing speech when screen changes
-      if (synthRef.current) synthRef.current.cancel();
       setSpeaking(false);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }
   }, [screen]);
+
+  const playSequence = useCallback(async (keys: string[], fallbackLines: string[]) => {
+    if (muted) return;
+    cancelRef.current = false;
+    setSpeaking(true);
+
+    for (let i = 0; i < keys.length; i++) {
+      if (cancelRef.current) break;
+      try {
+        await playMp3(keys[i]);
+        // small gap between lines
+        await new Promise(r => setTimeout(r, 350));
+      } catch {
+        // MP3 failed — fall back to browser TTS for this line
+        if (fallbackLines[i]) fallbackSpeak(fallbackLines[i], language);
+        await new Promise(r => setTimeout(r, 1200));
+      }
+    }
+
+    setSpeaking(false);
+  }, [muted, language]);
+
+  const playSingle = useCallback(async (key: string, fallbackText: string) => {
+    if (muted) return;
+    cancelRef.current = false;
+    setSpeaking(true);
+    try {
+      await playMp3(key);
+    } catch {
+      fallbackSpeak(fallbackText, language);
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    setSpeaking(false);
+  }, [muted, language]);
 
   // Timer milestone announcements
   const prevTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (timerSecondsLeft === undefined || muted || !supported) return;
+    if (timerSecondsLeft === undefined || muted) return;
     if (prevTimer.current === timerSecondsLeft) return;
     prevTimer.current = timerSecondsLeft;
 
-    for (const [secStr, texts] of Object.entries(TIMER_MILESTONES)) {
+    for (const [secStr, keys] of Object.entries(TIMER_AUDIO)) {
       const sec = Number(secStr);
       if (timerSecondsLeft === sec && !spokenMilestones.current.has(sec)) {
         spokenMilestones.current.add(sec);
-        speak(texts[language]);
+        const fallbacks: Record<number, Record<Language, string>> = {
+          600: { en: '10 minutes remaining. Keep washing.', bn: 'দশ মিনিট বাকি। ধোয়া চালিয়ে যান।' },
+          300: { en: '5 minutes remaining.', bn: 'পাঁচ মিনিট বাকি।' },
+          0:   { en: '15 minutes complete. Go to a doctor now.', bn: 'পনেরো মিনিট পূর্ণ হয়েছে। এখনই চিকিৎসকের কাছে যান।' },
+        };
+        void playSingle(keys[language], fallbacks[sec]?.[language] ?? '');
         break;
       }
     }
-  }, [timerSecondsLeft, language, speak, muted, supported]);
+  }, [timerSecondsLeft, language, muted, playSingle]);
+
+  function handleRead() {
+    if (showHint) {
+      setShowHint(false);
+      try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
+    }
+    if (speaking) {
+      cancelRef.current = true;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const keys = AUDIO_SCRIPTS[screen]?.[language] ?? [];
+    const fallback = FALLBACK_SCRIPTS[screen]?.[language] ?? [];
+    if (keys.length > 0) void playSequence(keys, fallback);
+  }
 
   function toggleMute() {
     const next = !muted;
     setMuted(next);
     try { localStorage.setItem('biteready-voice-muted', String(next)); } catch { /* ok */ }
-    if (next && synthRef.current) synthRef.current.cancel();
-  }
-
-  function readAll() {
-    const lines = SCRIPTS[screen]?.[language] ?? [];
-    if (lines.length === 0 || !synthRef.current) return;
-    synthRef.current.cancel();
-    // Chain utterances
-    lines.forEach((line, i) => {
-      const utter = new SpeechSynthesisUtterance(line);
-      utter.lang = language === 'bn' ? 'bn-BD' : 'en-US';
-      utter.rate = 0.9;
-      const voices = synthRef.current!.getVoices();
-      const match = voices.find(v => v.lang.startsWith(language === 'bn' ? 'bn' : 'en'));
-      if (match) utter.voice = match;
-      if (i === 0) utter.onstart = () => setSpeaking(true);
-      if (i === lines.length - 1) utter.onend = () => setSpeaking(false);
-      synthRef.current!.speak(utter);
-    });
-  }
-
-  function handleReadAll() {
-    // Dismiss the first-use hint
-    if (showHint) {
-      setShowHint(false);
-      try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
+    if (next) {
+      cancelRef.current = true;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setSpeaking(false);
     }
-    readAll();
   }
 
-  if (!supported) return null;
+  const hasScript = (AUDIO_SCRIPTS[screen]?.[language]?.length ?? 0) > 0;
+  if (!hasScript && screen === 'admin') return null;
 
   return (
     <div className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-2 no-print">
-      {/* One-time hint bubble — appears on first visit to action screen */}
+      {/* First-use hint */}
       {showHint && screen === 'action' && !muted && (
-        <div className="slide-in-right flex items-center gap-2 rounded-xl bg-[#145B52] px-3 py-2 text-xs font-semibold text-white shadow-lg max-w-[200px] text-right">
+        <div className="flex items-center gap-2 rounded-xl bg-[#145B52] px-3 py-2 text-xs font-semibold text-white shadow-lg max-w-[200px] text-right animate-fade-in">
           <span>{language === 'bn' ? 'নির্দেশনা শুনতে ট্যাপ করুন' : 'Tap to hear instructions'}</span>
           <button
             type="button"
-            onClick={() => { setShowHint(false); try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ } }}
-            className="shrink-0 opacity-70 hover:opacity-100 text-xs leading-none"
+            onClick={() => {
+              setShowHint(false);
+              try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
+            }}
+            className="shrink-0 opacity-70 hover:opacity-100 leading-none"
             aria-label="Dismiss"
           >✕</button>
         </div>
       )}
 
-      {/* Read aloud button */}
-      {!muted && screen !== 'admin' && (
-        <button type="button" onClick={handleReadAll}
-          aria-label={language === 'bn' ? 'নির্দেশনা পড়ুন' : 'Read instructions aloud'}
-          className={`min-h-10 w-10 h-10 rounded-full border border-[#145B52]/30 bg-white shadow-md flex items-center justify-center text-base hover:bg-[#145B52]/5 transition-all ${
-            speaking ? 'ring-2 ring-[#145B52] ring-offset-1 animate-pulse' : showHint && screen === 'action' ? 'fab-pulse' : ''
-          }`}>
-          {speaking ? '🔊' : '🔈'}
+      {/* Play / stop button */}
+      {!muted && hasScript && (
+        <button
+          type="button"
+          onClick={handleRead}
+          aria-label={speaking
+            ? (language === 'bn' ? 'থামুন' : 'Stop')
+            : (language === 'bn' ? 'নির্দেশনা শুনুন' : 'Listen to instructions')}
+          className={`min-h-11 w-11 h-11 rounded-full border border-[#145B52]/30 bg-white shadow-md flex items-center justify-center text-lg hover:bg-[#145B52]/5 transition-all ${
+            speaking ? 'ring-2 ring-[#145B52] ring-offset-1' : ''
+          }`}
+        >
+          {speaking ? '⏹' : '🔊'}
         </button>
       )}
 
       {/* Mute toggle */}
-      <button type="button" onClick={toggleMute}
-        aria-label={muted ? (language === 'bn' ? 'ভয়েস চালু করুন' : 'Unmute voice') : (language === 'bn' ? 'ভয়েস বন্ধ করুন' : 'Mute voice')}
-        className="w-8 h-8 rounded-full border border-[#172724]/15 bg-white/80 shadow-sm flex items-center justify-center text-sm hover:bg-[#F7F5EF] transition-colors">
+      <button
+        type="button"
+        onClick={toggleMute}
+        aria-label={muted
+          ? (language === 'bn' ? 'ভয়েস চালু করুন' : 'Unmute voice')
+          : (language === 'bn' ? 'ভয়েস বন্ধ করুন' : 'Mute voice')}
+        className="w-8 h-8 rounded-full border border-[#172724]/15 bg-white/80 shadow-sm flex items-center justify-center text-sm hover:bg-[#F7F5EF] transition-colors"
+      >
         {muted ? '🔇' : '🔉'}
       </button>
     </div>
@@ -254,17 +273,8 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
 }
 
 /**
- * Standalone speak() helper for use from WashTimer and other components.
- * Calls SpeechSynthesis directly — no component needed.
+ * Standalone helper for WashTimer milestone calls.
  */
 export function speakText(text: string, lang: Language): void {
-  if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
-  utter.rate = 0.9;
-  const voices = window.speechSynthesis.getVoices();
-  const match = voices.find(v => v.lang.startsWith(lang === 'bn' ? 'bn' : 'en'));
-  if (match) utter.voice = match;
-  window.speechSynthesis.speak(utter);
+  fallbackSpeak(text, lang);
 }
