@@ -89,7 +89,7 @@ export const UI_COPY = {
     clinicalStatusLabel: 'অবস্থা',
     careHeading: 'চিকিৎসাকেন্দ্র খুঁজুন',
     coverageNotice:
-      '১৩টি উৎসভিত্তিক কেন্দ্র নথিভুক্ত — ঢাকা, চট্টগ্রাম, ময়মনসিংহ, রাজশাহী, রংপুর, খুলনা ও বরিশাল। ⚠ জাতীয় টিকা সংকট চলমান — যাওয়ার আগে ফোন করুন। আরও কাছের কেন্দ্র: স্বাস্থ্য বাতায়ন ১৬২৬৩।',
+      '৭টি বিভাগে উৎসভিত্তিক কেন্দ্র নথিভুক্ত। আরও কাছের কেন্দ্রের জন্য স্বাস্থ্য বাতায়ন ১৬২৬৩-এ ফোন করুন।',
     originHeading: 'খোঁজার শুরু কোথা থেকে?',
     originHelper:
       'রোগী এখন যেখানে আছেন সেই স্থান বেছে নিন—কামড় লাগার স্থানের সাথে এটি আলাদা রাখুন।',
@@ -290,7 +290,7 @@ export const UI_COPY = {
     clinicalStatusLabel: 'Status',
     careHeading: 'Find care',
     coverageNotice:
-      '13 source-backed facilities listed across Dhaka, Chattogram, Mymensingh, Rajshahi, Rangpur, Khulna & Barishal. ⚠ Nationwide vaccine shortage ongoing — call before travelling to any facility. For closer options: Health Batayan 16263.',
+      'Source-verified facilities listed across 7 divisions. For the nearest centre not listed here, call Health Batayan 16263.',
     originHeading: 'Which district are you in?',
     originHelper:
       'Choose where the person needing care is now—keep this distinct from where the bite occurred.',

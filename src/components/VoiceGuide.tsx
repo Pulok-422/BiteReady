@@ -3,7 +3,7 @@
  * Falls back to Web Speech API if audio playback fails.
  * Floating speaker button, mute toggle, screen-aware scripts.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../i18n/translations';
 
 type Screen = 'action' | 'care' | 'followup' | 'insights' | 'admin';
@@ -87,11 +87,12 @@ const FALLBACK_SCRIPTS: Record<Screen, Record<Language, string[]>> = {
   admin: { en: [], bn: [] },
 };
 
-function playMp3(key: string): Promise<void> {
+function playMp3(key: string, audioRef: React.MutableRefObject<HTMLAudioElement | null>): Promise<void> {
   return new Promise((resolve, reject) => {
     const audio = new Audio(`/audio/${key}.mp3`);
-    audio.onended = () => resolve();
-    audio.onerror = () => reject(new Error(`Failed: ${key}`));
+    audioRef.current = audio;
+    audio.onended = () => { audioRef.current = null; resolve(); };
+    audio.onerror = () => { audioRef.current = null; reject(new Error(`Failed: ${key}`)); };
     audio.play().catch(reject);
   });
 }
@@ -123,19 +124,28 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
   });
 
   const cancelRef = useRef(false);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const spokenMilestones = useRef<Set<number>>(new Set());
   const prevScreen = useRef<Screen | null>(null);
+
+  const stopAll = useCallback(() => {
+    cancelRef.current = true;
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current = null;
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }, []);
 
   // Reset on screen change
   useEffect(() => {
     if (prevScreen.current !== screen) {
       prevScreen.current = screen;
-      cancelRef.current = true;
+      stopAll();
       spokenMilestones.current.clear();
-      setSpeaking(false);
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }
-  }, [screen]);
+  }, [screen, stopAll]);
 
   const playSequence = useCallback(async (keys: string[], fallbackLines: string[]) => {
     if (muted) return;
@@ -145,17 +155,17 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     for (let i = 0; i < keys.length; i++) {
       if (cancelRef.current) break;
       try {
-        await playMp3(keys[i]);
-        // small gap between lines
+        await playMp3(keys[i], currentAudioRef);
+        if (cancelRef.current) break;
         await new Promise(r => setTimeout(r, 350));
       } catch {
-        // MP3 failed — fall back to browser TTS for this line
+        if (cancelRef.current) break;
         if (fallbackLines[i]) fallbackSpeak(fallbackLines[i], language);
         await new Promise(r => setTimeout(r, 1200));
       }
     }
 
-    setSpeaking(false);
+    if (!cancelRef.current) setSpeaking(false);
   }, [muted, language]);
 
   const playSingle = useCallback(async (key: string, fallbackText: string) => {
@@ -163,12 +173,12 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     cancelRef.current = false;
     setSpeaking(true);
     try {
-      await playMp3(key);
+      await playMp3(key, currentAudioRef);
     } catch {
-      fallbackSpeak(fallbackText, language);
+      if (!cancelRef.current) fallbackSpeak(fallbackText, language);
       await new Promise(r => setTimeout(r, 1500));
     }
-    setSpeaking(false);
+    if (!cancelRef.current) setSpeaking(false);
   }, [muted, language]);
 
   // Timer milestone announcements
@@ -199,9 +209,7 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
       try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
     }
     if (speaking) {
-      cancelRef.current = true;
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stopAll();
       return;
     }
     const keys = AUDIO_SCRIPTS[screen]?.[language] ?? [];
@@ -213,11 +221,7 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     const next = !muted;
     setMuted(next);
     try { localStorage.setItem('biteready-voice-muted', String(next)); } catch { /* ok */ }
-    if (next) {
-      cancelRef.current = true;
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      setSpeaking(false);
-    }
+    if (next) stopAll();
   }
 
   const hasScript = (AUDIO_SCRIPTS[screen]?.[language]?.length ?? 0) > 0;
