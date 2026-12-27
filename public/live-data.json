@@ -86,7 +86,7 @@
         "source": "IDH partial — 25 by mid-May 2026 (Daily Star)"
       }
     ],
-    "fetchedDate": "2026-12-20",
+    "fetchedDate": "2026-12-27",
     "sourceUrl": "https://ourworldindata.org/grapher/reported-rabies-deaths.csv?v=1&csvType=full&useColumnShortNames=false"
   },
   "owid": {
@@ -442,8 +442,8 @@
         ]
       }
     ],
-    "fetchedDate": "2026-12-20",
+    "fetchedDate": "2026-12-27",
     "sourceUrl": "https://ourworldindata.org/grapher/reported-rabies-deaths.csv?v=1&csvType=full&useColumnShortNames=false"
   },
-  "generatedAt": "2026-12-20T09:37:52.348Z"
+  "generatedAt": "2026-12-27T10:36:04.036Z"
 }
