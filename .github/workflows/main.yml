@@ -3,11 +3,19 @@ name: Deploy BiteReady
 on:
   push:
     branches: [main]
+  # Commits pushed by the data bot do not trigger 'push', so follow its workflow instead
+  workflow_run:
+    workflows: ['Fetch Live Epidemiological Data']
+    types: [completed]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
     name: Build & Deploy
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
 
     steps:
@@ -18,12 +26,14 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build
         run: npm run build
+        env:
+          VITE_ORS_API_KEY: ${{ secrets.VITE_ORS_API_KEY }}
 
       - name: Deploy to Firebase Hosting
-        run: npx firebase-tools deploy --only hosting --project biteready-5a6b4 --token "$FIREBASE_TOKEN" --non-interactive
+        run: npx firebase-tools@15.37.0 deploy --only hosting --project biteready-5a6b4 --token "$FIREBASE_TOKEN" --non-interactive
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
