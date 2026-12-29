@@ -18,16 +18,16 @@
     ],
     "headers": [
       {
+        "source": "**/*.@(js|css|png|svg|ico|wav|woff|woff2|webmanifest)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        ]
+      },
+      {
         "source": "/sw.js",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
           { "key": "Service-Worker-Allowed", "value": "/" }
-        ]
-      },
-      {
-        "source": "**/*.@(js|css|png|svg|ico|wav|woff|woff2|webmanifest)",
-        "headers": [
-          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
         ]
       },
       {
@@ -47,6 +47,7 @@
     ]
   },
   "firestore": {
+    "database": "ai-studio-biteready-d5aae618-bdf0-49a8-8c76-8602ebc828b9",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },

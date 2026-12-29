@@ -59,6 +59,16 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
+              // Filled by VoiceGuide; rangeRequests because Safari only plays audio from 206 responses
+              urlPattern: /\/audio\/.*\.mp3$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'voice-audio-v1',
+                rangeRequests: true,
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
               // Never cache API responses or voice inputs offline
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',

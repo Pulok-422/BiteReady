@@ -9,10 +9,22 @@
       ]
     },
     {
-      "collectionGroup": "monitorRuns",
+      "collectionGroup": "shortages_queue",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
+        { "fieldPath": "district", "order": "ASCENDING" },
+        { "fieldPath": "facility", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "detectedAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "news_feed",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "detectedDate", "order": "DESCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
       ]
     }
   ],

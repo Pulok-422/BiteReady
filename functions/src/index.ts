@@ -18,10 +18,12 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { GoogleGenAI } from '@google/genai';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { cleanArticles, cleanSignals } from './sanitize';
 
 admin.initializeApp();
-const db = admin.firestore();
+// Same named database as firebase-applet-config.json; this project has no (default) one.
+const db = getFirestore('ai-studio-biteready-d5aae618-bdf0-49a8-8c76-8602ebc828b9');
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 
@@ -29,22 +31,8 @@ const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 // TYPES
 // ─────────────────────────────────────────────────────────────
 
-interface ShortageSignal {
-  district: string;
-  division: string;
-  facility: string;
-  shortage_type: 'VACCINE' | 'RIG' | 'BOTH' | 'UNCLEAR';
-  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
-  source_url: string;
-  source_title: string;
-  source_date: string; // YYYY-MM-DD or empty
-  summary_en: string;
-  summary_bn: string;
-  is_shortage: boolean; // false = resolved / restocked
-}
-
 interface GeminiExtractionResult {
-  signals: ShortageSignal[];
+  signals: unknown;
   search_date: string;
   articles_reviewed: number;
 }
@@ -145,7 +133,8 @@ If no signals found, return { "signals": [], "search_date": "${today}", "article
       return;
     }
 
-    const { signals, articles_reviewed } = result;
+    const signals = cleanSignals(result.signals);
+    const articles_reviewed = Number(result.articles_reviewed) || 0;
     console.log(
       `[shortageMonitor] Found ${signals.length} signal(s) from ${articles_reviewed} articles.`,
     );
@@ -177,7 +166,7 @@ If no signals found, return { "signals": [], "search_date": "${today}", "article
         detectedAt: FieldValue.serverTimestamp(),
         detectedDate: today,
         reviewedAt: null,
-        reviewedByEmail: null,
+        reviewedByUid: null,
         source: 'gemini-search-grounding',
       });
     }
@@ -200,17 +189,18 @@ If no signals found, return { "signals": [], "search_date": "${today}", "article
 // 2. RECORD PAGE VIEW — called from the PWA on each tab switch
 // ─────────────────────────────────────────────────────────────
 
+const SCREENS = ['action', 'care', 'followup', 'insights', 'staff', 'admin'];
+
 export const recordPageView = onCall(
   { region: 'asia-south1', enforceAppCheck: false },
   async (request) => {
-    const { screen, language } = request.data as {
-      screen: string;
-      language: string;
-    };
+    const { screen, language } = (request.data ?? {}) as Record<string, unknown>;
 
-    if (!screen || typeof screen !== 'string') {
-      throw new HttpsError('invalid-argument', 'screen is required');
+    // Values become field names in a shared document, so only known ones are accepted.
+    if (!SCREENS.includes(screen as string)) {
+      throw new HttpsError('invalid-argument', 'unknown screen');
     }
+    const lang = language === 'bn' || language === 'en' ? language : 'unknown';
 
     const today = new Date().toISOString().slice(0, 10);
     const docRef = db.doc(`appMetrics/daily/dates/${today}`);
@@ -219,8 +209,8 @@ export const recordPageView = onCall(
       {
         date: today,
         totalViews: FieldValue.increment(1),
-        [`screens.${screen}`]: FieldValue.increment(1),
-        [`lang.${language ?? 'unknown'}`]: FieldValue.increment(1),
+        screens: { [screen as string]: FieldValue.increment(1) },
+        lang: { [lang]: FieldValue.increment(1) },
         lastUpdated: FieldValue.serverTimestamp(),
       },
       { merge: true },
@@ -237,7 +227,8 @@ export const recordPageView = onCall(
 export const recordInstall = onCall(
   { region: 'asia-south1', enforceAppCheck: false },
   async (request) => {
-    const { platform } = request.data as { platform?: string };
+    const { platform } = (request.data ?? {}) as Record<string, unknown>;
+    const known = ['android', 'ios', 'desktop'].includes(platform as string);
     const today = new Date().toISOString().slice(0, 10);
     const docRef = db.doc(`appMetrics/daily/dates/${today}`);
 
@@ -245,7 +236,7 @@ export const recordInstall = onCall(
       {
         date: today,
         installs: FieldValue.increment(1),
-        [`installPlatforms.${platform ?? 'unknown'}`]: FieldValue.increment(1),
+        installPlatforms: { [known ? (platform as string) : 'unknown']: FieldValue.increment(1) },
         lastUpdated: FieldValue.serverTimestamp(),
       },
       { merge: true },
@@ -385,7 +376,7 @@ export const fetchOWIDRegional = onSchedule(
     try {
       const res = await fetch(csvUrl, {
         signal: AbortSignal.timeout(30_000),
-        headers: { 'User-Agent': 'BiteReady-DataPipeline/1.0 (public health app; contact hasibulahmedpulok@gmail.com)' },
+        headers: { 'User-Agent': 'BiteReady-DataPipeline/1.0 (public health app)' },
       });
       if (!res.ok) throw new Error(`OWID HTTP ${res.status}`);
       csvText = await res.text();
@@ -467,21 +458,8 @@ export const fetchOWIDRegional = onSchedule(
 //    Writes to: news_feed/{id}  — public read, keeps last 60 days
 // ─────────────────────────────────────────────────────────────
 
-interface LiveNewsArticle {
-  titleEn: string;
-  titleBn: string;
-  source: string;
-  date: string;
-  url: string;
-  summaryEn: string;
-  summaryBn: string;
-  tag: 'shortage' | 'deaths' | 'policy' | 'science' | 'alert';
-  detectedAt: admin.firestore.FieldValue;
-  status: 'live' | 'flagged';
-}
-
 interface NewsExtractionResult {
-  articles: Omit<LiveNewsArticle, 'detectedAt' | 'status'>[];
+  articles: unknown;
   search_date: string;
   articles_reviewed: number;
 }
@@ -575,14 +553,13 @@ If no articles found: { "articles": [], "search_date": "${today}", "articles_rev
       return;
     }
 
-    const { articles, articles_reviewed } = result;
+    const articles = cleanArticles(result.articles, today);
+    const articles_reviewed = Number(result.articles_reviewed) || 0;
     console.log(`[fetchNewsArticles] Extracted ${articles.length} articles from ${articles_reviewed} reviewed.`);
 
     // Write each article — dedup by URL
     let saved = 0;
     for (const article of articles) {
-      if (!article.url || !article.titleEn) continue;
-
       // Check URL dedup
       const existing = await db
         .collection('news_feed')
@@ -600,7 +577,7 @@ If no articles found: { "articles": [], "search_date": "${today}", "articles_rev
         detectedAt: FieldValue.serverTimestamp(),
         detectedDate: today,
         status: 'live', // show immediately; admin can flag later
-      } as LiveNewsArticle);
+      });
       saved++;
     }
 

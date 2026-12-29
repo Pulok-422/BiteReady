@@ -28,45 +28,40 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email == 'hasibulahmedpulok@gmail.com';
     }
 
-    function hasRoleDoc() {
-      return isSignedIn() && exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid));
-    }
-
-    function staffRole() {
-      return get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role;
+    function hasRole(roles) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role in roles;
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() || (hasRoleDoc() && staffRole() == 'admin');
+      return isBootstrappedAdmin() || hasRole(['admin']);
     }
 
     function isPublisher() {
-      return isAdmin() || (hasRoleDoc() && staffRole() == 'publisher');
+      return isBootstrappedAdmin() || hasRole(['admin', 'publisher']);
     }
 
     function isStaff() {
-      return isPublisher() || (hasRoleDoc() && staffRole() == 'editor');
+      return isBootstrappedAdmin() || hasRole(['admin', 'publisher', 'editor']);
     }
 
-    function isValidBilingualText(m, maxLen, allowEmpty) {
-      return m is map
-        && m.keys().hasAll(['bn', 'en'])
-        && m.keys().hasOnly(['bn', 'en'])
-        && m.bn is string && m.bn.size() <= maxLen
-        && m.en is string && m.en.size() <= maxLen
-        && (allowEmpty || (m.bn.size() >= 1 && m.en.size() >= 1));
+    // Firestore denies any request needing over 1,000 expressions, so the facility checks below stay terse:
+    // matches() rejects non-strings and bounds length in one call, and reading a missing field already denies.
+    function isValidBilingualText(m, pattern) {
+      return m.keys().hasOnly(['bn', 'en'])
+        && m.bn.matches(pattern)
+        && m.en.matches(pattern);
     }
 
     function isValidCapabilityClaim(c, requireEvidenceForDocumented) {
-      return c is map
-        && c.keys().hasAll(['status', 'evidenceSource', 'reviewer', 'verifiedAt', 'reviewDueDate', 'notes'])
-        && c.keys().hasOnly(['status', 'evidenceSource', 'reviewer', 'verifiedAt', 'reviewDueDate', 'notes'])
+      return c.keys().hasOnly(['status', 'evidenceSource', 'reviewer', 'verifiedAt', 'reviewDueDate', 'notes'])
         && c.status in ['DOCUMENTED', 'NOT_PROVIDED', 'UNKNOWN']
-        && c.evidenceSource is string && c.evidenceSource.size() <= 512
-        && c.reviewer is string && c.reviewer.size() <= 128
-        && c.verifiedAt is string && c.verifiedAt.size() <= 32
-        && c.reviewDueDate is string && c.reviewDueDate.size() <= 32
-        && c.notes is string && c.notes.size() <= 400
+        && c.evidenceSource.matches('(?s)^.{0,512}$')
+        && c.reviewer.matches('(?s)^.{0,128}$')
+        && c.verifiedAt.matches('^.{0,32}$')
+        && c.reviewDueDate.matches('^.{0,32}$')
+        && c.notes.matches('(?s)^.{0,400}$')
         && (!requireEvidenceForDocumented || c.status != 'DOCUMENTED' || (
           c.evidenceSource.size() >= 3 &&
           c.reviewer.size() >= 2 &&
@@ -76,97 +71,79 @@ service cloud.firestore {
     }
 
     function isValidCapabilitiesMap(caps, requirePublished) {
-      return caps is map
-        && caps.keys().hasAll(['assessment', 'vaccination', 'rig'])
-        && caps.keys().hasOnly(['assessment', 'vaccination', 'rig'])
+      return caps.keys().hasOnly(['assessment', 'vaccination', 'rig'])
         && isValidCapabilityClaim(caps.assessment, requirePublished)
         && isValidCapabilityClaim(caps.vaccination, requirePublished)
         && isValidCapabilityClaim(caps.rig, requirePublished);
     }
 
     function isValidServiceAvailabilityItem(item) {
-      return item is map
-        && item.keys().hasAll(['status', 'source', 'checkedAt', 'expiresAt', 'hoursText'])
-        && item.keys().hasOnly(['status', 'source', 'checkedAt', 'expiresAt', 'hoursText'])
+      return item.keys().hasOnly(['status', 'source', 'checkedAt', 'expiresAt', 'hoursText'])
         && item.status in ['AVAILABLE', 'LIMITED', 'UNAVAILABLE', 'UNKNOWN']
-        && item.source is string && item.source.size() <= 400
-        && item.checkedAt is string && item.checkedAt.size() <= 32
-        && item.expiresAt is string && item.expiresAt.size() <= 32
-        && item.hoursText is string && item.hoursText.size() <= 120;
+        && item.source.matches('(?s)^.{0,400}$')
+        && item.checkedAt.matches('^.{0,32}$')
+        && item.expiresAt.matches('^.{0,32}$')
+        && item.hoursText.matches('(?s)^.{0,120}$');
     }
 
     function isValidAvailabilityMap(avail) {
-      return avail is map
-        && avail.keys().hasAll(['assessment', 'vaccination', 'rig'])
-        && avail.keys().hasOnly(['assessment', 'vaccination', 'rig'])
+      return avail.keys().hasOnly(['assessment', 'vaccination', 'rig'])
         && isValidServiceAvailabilityItem(avail.assessment)
         && isValidServiceAvailabilityItem(avail.vaccination)
         && isValidServiceAvailabilityItem(avail.rig);
     }
 
     function isValidArrivalDetails(arr) {
-      return arr is map
-        && arr.keys().hasAll([
-          'entranceLat', 'entranceLng', 'entranceSource', 'entranceCheckedAt',
-          'clinicCounterName', 'landmark', 'afterHoursInstructions'
-        ])
-        && arr.keys().hasOnly([
+      return arr.keys().hasOnly([
           'entranceLat', 'entranceLng', 'entranceSource', 'entranceCheckedAt',
           'clinicCounterName', 'landmark', 'afterHoursInstructions'
         ])
         && (arr.entranceLat == null || (arr.entranceLat is number && arr.entranceLat >= -90 && arr.entranceLat <= 90))
         && (arr.entranceLng == null || (arr.entranceLng is number && arr.entranceLng >= -180 && arr.entranceLng <= 180))
-        && arr.entranceSource is string && arr.entranceSource.size() <= 400
-        && arr.entranceCheckedAt is string && arr.entranceCheckedAt.size() <= 32
-        && arr.clinicCounterName is string && arr.clinicCounterName.size() <= 200
-        && arr.landmark is string && arr.landmark.size() <= 200
-        && arr.afterHoursInstructions is string && arr.afterHoursInstructions.size() <= 300;
+        && arr.entranceSource.matches('(?s)^.{0,400}$')
+        && arr.entranceCheckedAt.matches('^.{0,32}$')
+        && arr.clinicCounterName.matches('(?s)^.{0,200}$')
+        && arr.landmark.matches('(?s)^.{0,200}$')
+        && arr.afterHoursInstructions.matches('(?s)^.{0,300}$');
     }
 
     function isValidFacilityRecord(data, requirePublished) {
-      return data.keys().hasAll([
-          'id', 'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
-          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
-          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
-          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id', 'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
           'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
           'capabilities', 'availability', 'arrivalDetails', 'publicationState',
           'version', 'updatedAt', 'updatedByUid', 'updatedByEmail',
           'publishedAt', 'publishedByEmail'
         ])
-        && isValidId(data.id)
-        && data.dghsCode is string && data.dghsCode.size() >= 1 && data.dghsCode.size() <= 32
-        && isValidBilingualText(data.name, 200, false)
-        && isValidBilingualText(data.locality, 200, true)
-        && isValidBilingualText(data.address, 300, false)
-        && data.district is string && data.district.size() >= 2 && data.district.size() <= 64
-        && data.upazila is string && data.upazila.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_-]{2,128}$')
+        && data.dghsCode.matches('^.{1,32}$')
+        && isValidBilingualText(data.name, '(?s)^.{1,200}$')
+        && isValidBilingualText(data.locality, '(?s)^.{0,200}$')
+        && isValidBilingualText(data.address, '(?s)^.{1,300}$')
+        && data.district.matches('^.{2,64}$')
+        && data.upazila.matches('^.{0,64}$')
         && data.generalLat is number && data.generalLat >= -90 && data.generalLat <= 90
         && data.generalLng is number && data.generalLng >= -180 && data.generalLng <= 180
-        && data.publicPhone is string && data.publicPhone.size() >= 3 && data.publicPhone.size() <= 32
-        && data.clinicPhone is string && data.clinicPhone.size() <= 32
-        && data.registryUrl is string && data.registryUrl.size() >= 8 && data.registryUrl.size() <= 512
+        && data.publicPhone.matches('^.{3,32}$')
+        && data.clinicPhone.matches('^.{0,32}$')
+        && data.registryUrl.matches('^https?://[^ ]{1,504}$')
         && isValidCapabilitiesMap(data.capabilities, requirePublished)
         && isValidAvailabilityMap(data.availability)
         && isValidArrivalDetails(data.arrivalDetails)
         && data.version is number && data.version >= 1
         && data.updatedByUid == request.auth.uid
-        && data.updatedByEmail is string && data.updatedByEmail.size() >= 5 && data.updatedByEmail.size() <= 256
         && data.updatedAt == request.time
+        // World-readable documents never carry staff email addresses
         && (!requirePublished || (
           data.publicationState == 'PUBLISHED' &&
           data.publishedAt == request.time &&
-          data.publishedByEmail is string &&
-          data.publishedByEmail.size() >= 5 &&
-          data.publishedByEmail.size() <= 256
+          !data.keys().hasAny(['updatedByEmail', 'publishedByEmail'])
         ))
         && (requirePublished || (
+          data.updatedByEmail == request.auth.token.email &&
           data.publicationState in ['DRAFT', 'IN_REVIEW', 'PUBLISHED'] &&
-          (!('publishedAt' in data) || data.publishedAt == request.time || data.publishedAt is timestamp) &&
-          (!('publishedByEmail' in data) || (data.publishedByEmail is string && data.publishedByEmail.size() <= 256))
+          (!('publishedAt' in data) || data.publishedAt is timestamp) &&
+          (!('publishedByEmail' in data) || data.publishedByEmail == request.auth.token.email)
         ));
     }
 
@@ -189,7 +166,7 @@ service cloud.firestore {
         && data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128
         && data.action in ['SAVE_DRAFT', 'SUBMIT_REVIEW', 'PUBLISH', 'PUBLISH_FAILED', 'IMPORT_PREVIEW', 'ROLE_CHANGE', 'SEED']
         && data.actorUid == request.auth.uid
-        && data.actorEmail is string && data.actorEmail.size() >= 5 && data.actorEmail.size() <= 256
+        && data.actorEmail == request.auth.token.email
         && (
           (data.actorRole == 'admin' && isAdmin()) ||
           (data.actorRole == 'publisher' && isPublisher()) ||
@@ -240,26 +217,21 @@ service cloud.firestore {
       allow get, list: if true; // Public read
       // Admin can flag/restore (update status field only)
       allow update: if isAdmin()
-        && incoming().keys().hasAll(['status'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
         && incoming().status in ['live', 'flagged'];
       allow create, delete: if false; // Server-side only
     }
 
     // ── AI Shortage Queue (written by Cloud Function, reviewed by admin) ──
     match /shortages_queue/{docId} {
-      // Public read of pending/confirmed signals (shown on Insights tab)
-      allow get, list: if true;
+      // The public sees only what an admin has confirmed; raw AI signals stay private
+      allow get, list: if existing().status == 'confirmed' || isAdmin();
       // Admin can confirm or dismiss (update status field only)
       allow update: if isAdmin()
-        && incoming().keys().hasOnly([
-          'status', 'reviewedAt', 'reviewedByEmail',
-          'district', 'division', 'facility', 'shortage_type',
-          'confidence', 'source_url', 'source_title', 'source_date',
-          'summary_en', 'summary_bn', 'is_shortage',
-          'detectedAt', 'detectedDate', 'source'
-        ])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedByUid'])
         && incoming().status in ['pending', 'confirmed', 'dismissed']
-        && incoming().reviewedByEmail is string;
+        && incoming().reviewedAt == request.time
+        && incoming().reviewedByUid == request.auth.uid;
       // Only Cloud Functions (server-side admin SDK, no auth) can create
       allow create: if false; // Server-side only via admin SDK
       allow delete: if isAdmin();
@@ -289,13 +261,7 @@ service cloud.firestore {
       allow update: if isPublisher()
         && isValidId(facilityId)
         && isValidFacilityRecord(incoming(), true)
-        && incoming().id == existing().id
-        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
-          'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
-          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
-          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
-          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'publishedAt', 'publishedByEmail'
-        ]));
+        && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(facilityId);
     }
 
@@ -307,18 +273,12 @@ service cloud.firestore {
         && isValidId(facilityId)
         && incoming().id == facilityId
         && isValidFacilityRecord(incoming(), false)
-        && (isPublisher() || incoming().publicationState != 'PUBLISHED');
+        && (incoming().publicationState != 'PUBLISHED' || isPublisher());
       allow update: if isStaff()
         && isValidId(facilityId)
         && isValidFacilityRecord(incoming(), false)
         && incoming().id == existing().id
-        && (isPublisher() || incoming().publicationState != 'PUBLISHED')
-        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
-          'dghsCode', 'name', 'locality', 'address', 'district', 'upazila',
-          'generalLat', 'generalLng', 'publicPhone', 'clinicPhone', 'registryUrl',
-          'capabilities', 'availability', 'arrivalDetails', 'publicationState',
-          'version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'publishedAt', 'publishedByEmail'
-        ]));
+        && (incoming().publicationState != 'PUBLISHED' || isPublisher());
       allow delete: if isAdmin() && isValidId(facilityId);
     }
 

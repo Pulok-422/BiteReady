@@ -5,6 +5,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  buildSymptomPrompt,
+  buildTriagePrompt,
+  MAX_AI_TEXT_LENGTH,
+  parseSymptomResult,
+  parseTriageResult,
+} from './src/domain/aiTriage.ts';
 import { validateVoiceIntent } from './src/domain/voiceIntent.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -14,8 +21,10 @@ const PORT = Number(process.env.PORT || 3000);
 const MAX_AUDIO_BASE64_LENGTH = 1_400_000; // ~1 MB binary limit
 const MAX_DURATION_MS = 10_500; // 10 seconds (+500ms tolerance)
 const REQUEST_TIMEOUT_MS = 8_000;
+const AI_CHECK_TIMEOUT_MS = 15_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 15;
+const RATE_LIMIT_MAX_TRACKED_IPS = 10_000;
 
 const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',
@@ -31,6 +40,11 @@ const ALLOWED_AUDIO_MIMES = new Set([
 const rateLimiterBuckets = new Map<string, number[]>();
 
 function isRateLimited(ipKey: string, nowMs: number): boolean {
+  if (rateLimiterBuckets.size > RATE_LIMIT_MAX_TRACKED_IPS) {
+    for (const [ip, hits] of rateLimiterBuckets) {
+      if (nowMs - hits[hits.length - 1] >= RATE_LIMIT_WINDOW_MS) rateLimiterBuckets.delete(ip);
+    }
+  }
   const existing = rateLimiterBuckets.get(ipKey) ?? [];
   const recent = existing.filter((ts) => nowMs - ts < RATE_LIMIT_WINDOW_MS);
   if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
@@ -40,14 +54,6 @@ function isRateLimited(ipKey: string, nowMs: number): boolean {
   recent.push(nowMs);
   rateLimiterBuckets.set(ipKey, recent);
   return false;
-}
-
-function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.ip || 'unknown';
 }
 
 function isGeminiConfigured(): boolean {
@@ -63,7 +69,9 @@ function normalizeMimeType(rawMime: unknown): string | null {
 
 async function createApp() {
   const app = express();
+  // Exactly one reverse proxy: req.ip is the address it saw, not a client-supplied header.
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
   // Never log audio payloads or transcripts
   app.use(express.json({ limit: '1500kb' }));
@@ -96,8 +104,7 @@ async function createApp() {
   app.post('/api/voice-intent', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
 
-    const ipKey = getClientIp(req);
-    if (isRateLimited(ipKey, Date.now())) {
+    if (isRateLimited(req.ip || 'unknown', Date.now())) {
       res.status(429).json({
         intent: 'UNKNOWN',
         errorBn: 'অল্প সময়ে অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন অথবা স্ক্রিনের বাটন ব্যবহার করুন।',
@@ -260,6 +267,50 @@ async function createApp() {
     }
   });
 
+  app.post('/api/ai-check', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (isRateLimited(req.ip || 'unknown', Date.now())) {
+      res.status(429).json({ error: 'RATE_LIMITED' });
+      return;
+    }
+    if (!isGeminiConfigured()) {
+      res.status(503).json({ error: 'UNAVAILABLE' });
+      return;
+    }
+
+    const { kind, text, daysSinceBite } = (req.body ?? {}) as Record<string, unknown>;
+    if (
+      (kind !== 'wound' && kind !== 'symptoms') ||
+      typeof text !== 'string' ||
+      !text.trim() ||
+      text.length > MAX_AI_TEXT_LENGTH
+    ) {
+      res.status(400).json({ error: 'INVALID_REQUEST' });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const response = await ai.models.generateContent({
+        model: process.env.GEMINI_VOICE_MODEL!.trim(),
+        contents:
+          kind === 'wound'
+            ? buildTriagePrompt(text.trim())
+            : buildSymptomPrompt(text.trim(), daysSinceBite),
+        config: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+          abortSignal: AbortSignal.timeout(AI_CHECK_TIMEOUT_MS),
+        },
+      });
+      const raw = response.text ?? '';
+      res.json(kind === 'wound' ? parseTriageResult(raw) : parseSymptomResult(raw));
+    } catch {
+      res.status(502).json({ error: 'AI_FAILED' });
+    }
+  });
+
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
@@ -278,6 +329,14 @@ async function createApp() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    app.use((_req: Request, res: Response, next) => {
+      res.set({
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      });
+      next();
+    });
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       const indexFile = path.join(distDir, 'index.html');

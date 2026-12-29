@@ -57,7 +57,7 @@ firebase functions:secrets:set GEMINI_API_KEY
 bash deploy.sh --functions
 ```
 
-After deploy, the function runs automatically every day. You review signals in the **Admin Dashboard** (`?tab=admin` in the app → sign in with hasibulahmedpulok@gmail.com).
+After deploy, the function runs automatically every day. You review signals in the **Admin Dashboard** (`?tab=admin` in the app → sign in with the admin Google account).
 
 ---
 
@@ -88,7 +88,12 @@ Create a `.env` file in the root (never commit this):
 # Optional: Google Maps for the facility street map
 VITE_GOOGLE_MAPS_API_KEY=your_key_here
 
-# Optional: Gemini voice navigation (already in .env.example)
+# Optional: in-map driving routes (OpenRouteService). In GitHub Actions, add it as a
+# repository secret with the same name. It is visible in the built site.
+VITE_ORS_API_KEY=your_key_here
+
+# Optional: Gemini voice navigation and AI checks. Used by server.ts only, so these
+# features stay hidden on static Firebase Hosting. Never add a VITE_ prefix.
 GEMINI_API_KEY=your_key_here
 GEMINI_VOICE_MODEL=gemini-2.5-flash
 ```
