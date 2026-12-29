@@ -299,8 +299,8 @@ export function validatePublishReadinessForRecord(
   if (!record.publicPhone.trim() || record.publicPhone.trim().length < 3) {
     errors.push('Verified public phone number is required.');
   }
-  if (!record.registryUrl.trim() || record.registryUrl.trim().length < 8) {
-    errors.push('Facility identity registry URL is required.');
+  if (!/^https?:\/\/\S+$/.test(record.registryUrl.trim())) {
+    errors.push('Facility identity registry URL (http or https) is required.');
   }
 
   const serviceKeys: FacilityServiceKey[] = ['assessment', 'vaccination', 'rig'];
@@ -843,7 +843,7 @@ export function previewDirectoryImport(
       hasBlocking = true;
     }
 
-    if (!registryUrl || registryUrl.length < 8) {
+    if (!/^https?:\/\/\S+$/.test(registryUrl)) {
       issues.push({
         rowNumber,
         code: 'MISSING_REGISTRY_EVIDENCE',

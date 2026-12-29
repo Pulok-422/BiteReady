@@ -1,7 +1,7 @@
 /**
  * VoiceGuide — plays pre-generated ElevenLabs MP3s (Sarah, multilingual v2).
  * Falls back to Web Speech API if audio playback fails.
- * Floating speaker button, mute toggle, screen-aware scripts.
+ * Floating speaker button with mute toggle, or a labelled button when `inline`.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../i18n/translations';
@@ -12,6 +12,7 @@ interface Props {
   language: Language;
   screen: Screen;
   timerSecondsLeft?: number;
+  inline?: boolean;
 }
 
 // ── MP3 file keys per screen ──────────────────────────────────────────────────
@@ -87,6 +88,21 @@ const FALLBACK_SCRIPTS: Record<Screen, Record<Language, string[]>> = {
   admin: { en: [], bn: [] },
 };
 
+/**
+ * Saves the current language's guidance for offline use. vite.config.ts serves this cache;
+ * change the name in both places if a recording is replaced under the same file name.
+ */
+async function saveAudioOffline(language: Language): Promise<void> {
+  if (!('caches' in window)) return;
+  try {
+    const cache = await caches.open('voice-audio-v1');
+    for (const key of Object.values(AUDIO_SCRIPTS).flatMap((script) => script[language])) {
+      const url = `/audio/${key}.mp3`;
+      if (!(await cache.match(url))) await cache.add(url);
+    }
+  } catch { /* offline or storage full: retried on the next visit */ }
+}
+
 function playMp3(key: string, audioRef: React.MutableRefObject<HTMLAudioElement | null>): Promise<void> {
   return new Promise((resolve, reject) => {
     const audio = new Audio(`/audio/${key}.mp3`);
@@ -112,17 +128,12 @@ function fallbackSpeak(text: string, lang: Language): void {
   window.speechSynthesis.speak(utter);
 }
 
-export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
+export function VoiceGuide({ language, screen, timerSecondsLeft, inline = false }: Props) {
   const [muted, setMuted] = useState<boolean>(() => {
-    try { return localStorage.getItem('biteready-voice-muted') === 'true'; }
+    try { return !inline && localStorage.getItem('biteready-voice-muted') === 'true'; }
     catch { return false; }
   });
   const [speaking, setSpeaking] = useState(false);
-  const [showHint, setShowHint] = useState<boolean>(() => {
-    try { return !localStorage.getItem('biteready-voice-hint-shown'); }
-    catch { return true; }
-  });
-
   const cancelRef = useRef(false);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const spokenMilestones = useRef<Set<number>>(new Set());
@@ -137,6 +148,10 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setSpeaking(false);
   }, []);
+
+  useEffect(() => stopAll, [stopAll]);
+
+  useEffect(() => { void saveAudioOffline(language); }, [language]);
 
   // Reset on screen change
   useEffect(() => {
@@ -204,10 +219,6 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
   }, [timerSecondsLeft, language, muted, playSingle]);
 
   function handleRead() {
-    if (showHint) {
-      setShowHint(false);
-      try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
-    }
     if (speaking) {
       stopAll();
       return;
@@ -227,24 +238,25 @@ export function VoiceGuide({ language, screen, timerSecondsLeft }: Props) {
   const hasScript = (AUDIO_SCRIPTS[screen]?.[language]?.length ?? 0) > 0;
   if (!hasScript && screen === 'admin') return null;
 
+  if (inline) {
+    return (
+      <button
+        type="button"
+        onClick={handleRead}
+        className="no-print min-h-11 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#145B52] bg-white px-4 py-2 text-sm font-semibold text-[#145B52] hover:bg-[#145B52]/5"
+      >
+        <span aria-hidden="true">{speaking ? '⏹' : '🔊'}</span>
+        <span>
+          {speaking
+            ? (language === 'bn' ? 'থামুন' : 'Stop')
+            : (language === 'bn' ? 'নির্দেশনা শুনুন' : 'Listen to instructions')}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <div className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-2 no-print">
-      {/* First-use hint */}
-      {showHint && screen === 'action' && !muted && (
-        <div className="flex items-center gap-2 rounded-xl bg-[#145B52] px-3 py-2 text-xs font-semibold text-white shadow-lg max-w-[200px] text-right animate-fade-in">
-          <span>{language === 'bn' ? 'নির্দেশনা শুনতে ট্যাপ করুন' : 'Tap to hear instructions'}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setShowHint(false);
-              try { localStorage.setItem('biteready-voice-hint-shown', '1'); } catch { /* ok */ }
-            }}
-            className="shrink-0 opacity-70 hover:opacity-100 leading-none"
-            aria-label="Dismiss"
-          >✕</button>
-        </div>
-      )}
-
       {/* Play / stop button */}
       {!muted && hasScript && (
         <button

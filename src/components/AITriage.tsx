@@ -1,27 +1,14 @@
 /**
  * AITriage — Gemini-powered wound assessment
  * User describes what happened → Gemini returns WHO category + urgency + next steps
- * Runs entirely client-side. No personal data sent — only the incident description.
+ * The description goes through our server (/api/ai-check), which holds the Gemini key.
  * Clearly labelled as AI-assisted, not a medical diagnosis.
  */
 
 import { useState } from 'react';
+import type { TriageResult } from '../domain/aiTriage';
+import { useAiAvailable } from '../hooks/useAiAvailable';
 import type { Language } from '../i18n/translations';
-
-interface TriageResult {
-  category: 'I' | 'II' | 'III' | 'UNKNOWN';
-  urgency: 'LOW' | 'MODERATE' | 'HIGH' | 'EMERGENCY';
-  summaryEn: string;
-  summaryBn: string;
-  nextStepEn: string;
-  nextStepBn: string;
-  seekCareNow: boolean;
-  rigIndicated: boolean;
-  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
-}
-
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY as string;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`;
 
 const CATEGORY_COLORS = {
   I:       { bg: 'bg-green-50',  border: 'border-green-300', text: 'text-green-800',  badge: 'bg-green-100 text-green-800' },
@@ -30,50 +17,15 @@ const CATEGORY_COLORS = {
   UNKNOWN: { bg: 'bg-gray-50',   border: 'border-gray-300',  text: 'text-gray-800',   badge: 'bg-gray-100 text-gray-700' },
 };
 
-function buildPrompt(description: string): string {
-  return `You are a rabies post-exposure prophylaxis (PEP) triage assistant trained on WHO guidelines.
-
-A person in Bangladesh has described an animal exposure. Classify it and advise.
-
-WHO bite categories:
-- Category I: touching/feeding animals, licks on intact skin → no PEP needed
-- Category II: nibbling of uncovered skin, minor scratches without bleeding → PEP needed (vaccine only)
-- Category III: single or multiple transdermal bites/scratches, contamination of mucous membrane, bat contact → PEP + RIG needed immediately
-
-User's description: "${description}"
-
-Respond ONLY with valid JSON. No markdown, no explanation:
-{
-  "category": "I" | "II" | "III" | "UNKNOWN",
-  "urgency": "LOW" | "MODERATE" | "HIGH" | "EMERGENCY",
-  "summaryEn": "1-sentence assessment in English",
-  "summaryBn": "1-sentence assessment in Bangla",
-  "nextStepEn": "What to do right now, in English (1-2 sentences)",
-  "nextStepBn": "এখনই কী করবেন, বাংলায় (১-২ বাক্য)",
-  "seekCareNow": true | false,
-  "rigIndicated": true | false,
-  "confidence": "HIGH" | "MEDIUM" | "LOW"
-}
-
-If the description is too vague to classify, use UNKNOWN and LOW confidence.
-Never discourage seeking care — when in doubt, recommend assessment.`;
-}
-
-async function callGemini(description: string): Promise<TriageResult> {
-  const res = await fetch(GEMINI_URL, {
+async function assessWound(description: string): Promise<TriageResult> {
+  const res = await fetch('/api/ai-check', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: buildPrompt(description) }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 512 },
-    }),
-    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ kind: 'wound', text: description }),
+    signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
-  const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-  return JSON.parse(cleaned) as TriageResult;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json() as TriageResult;
 }
 
 interface Props {
@@ -89,7 +41,7 @@ export function AITriage({ language, onFindCare, onCategoryResult }: Props) {
   const [result, setResult] = useState<TriageResult | null>(null);
   const [error, setError] = useState(false);
 
-  const hasKey = !!API_KEY;
+  const available = useAiAvailable();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -98,7 +50,7 @@ export function AITriage({ language, onFindCare, onCategoryResult }: Props) {
     setError(false);
     setResult(null);
     try {
-      const r = await callGemini(description.trim());
+      const r = await assessWound(description.trim());
       setResult(r);
       onCategoryResult?.(r.category);
     } catch {
@@ -108,7 +60,7 @@ export function AITriage({ language, onFindCare, onCategoryResult }: Props) {
     }
   }
 
-  if (!hasKey) return null;
+  if (!available) return null;
 
   const colors = result ? CATEGORY_COLORS[result.category] : null;
 

@@ -5,19 +5,9 @@
  */
 
 import { useState } from 'react';
+import type { SymptomResult } from '../domain/aiTriage';
+import { useAiAvailable } from '../hooks/useAiAvailable';
 import type { Language } from '../i18n/translations';
-
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY as string;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`;
-
-interface SymptomResult {
-  urgencyLevel: 'SEEK_EMERGENCY' | 'SEEK_CARE_TODAY' | 'MONITOR' | 'NORMAL';
-  summaryEn: string;
-  summaryBn: string;
-  actionEn: string;
-  actionBn: string;
-  rabiesRiskFlag: boolean;
-}
 
 const URGENCY_STYLES = {
   SEEK_EMERGENCY: { bg: 'bg-red-50',   border: 'border-red-500',   text: 'text-red-800',   icon: '🚨' },
@@ -27,47 +17,19 @@ const URGENCY_STYLES = {
 };
 
 async function checkSymptoms(symptoms: string, daysSinceBite: string): Promise<SymptomResult> {
-  const prompt = `You are a rabies PEP follow-up assistant. A person in Bangladesh received animal bite treatment.
-
-Days since bite/exposure: ${daysSinceBite || 'unknown'}
-Current symptoms they describe: "${symptoms}"
-
-Rabies symptoms to watch for: hydrophobia (fear of water), aerophobia (fear of air/wind), fever, headache, itching/pain at wound site, confusion, agitation, paralysis, difficulty swallowing. Incubation is typically 1-3 months but can be faster for head/neck bites.
-
-Assess urgency:
-- SEEK_EMERGENCY: any neurological symptoms (hydrophobia, aerophobia, paralysis, confusion, agitation) → rabies onset possible, seek emergency care
-- SEEK_CARE_TODAY: fever, headache, wound site symptoms, missed PEP dose
-- MONITOR: mild general symptoms, no concerning signs
-- NORMAL: no symptoms or only minor unrelated issues
-
-Respond ONLY with valid JSON:
-{
-  "urgencyLevel": "SEEK_EMERGENCY" | "SEEK_CARE_TODAY" | "MONITOR" | "NORMAL",
-  "summaryEn": "1-sentence assessment",
-  "summaryBn": "1-sentence assessment in Bangla",
-  "actionEn": "What to do right now (1-2 sentences)",
-  "actionBn": "এখনই কী করবেন (১-২ বাক্য)",
-  "rabiesRiskFlag": true | false
-}`;
-
-  const res = await fetch(GEMINI_URL, {
+  const res = await fetch('/api/ai-check', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 400 },
-    }),
-    signal: AbortSignal.timeout(12000),
+    body: JSON.stringify({ kind: 'symptoms', text: symptoms, daysSinceBite }),
+    signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
-  const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-  return JSON.parse(cleaned) as SymptomResult;
+  return await res.json() as SymptomResult;
 }
 
 export function SymptomChecker({ language, onFindCare }: { language: Language; onFindCare: () => void }) {
   const bn = language === 'bn';
+  const available = useAiAvailable();
   const [open, setOpen] = useState(false);
   const [symptoms, setSymptoms] = useState('');
   const [daysSince, setDaysSince] = useState('');
@@ -75,7 +37,7 @@ export function SymptomChecker({ language, onFindCare }: { language: Language; o
   const [result, setResult] = useState<SymptomResult | null>(null);
   const [error, setError] = useState(false);
 
-  if (!API_KEY) return null;
+  if (!available) return null;
 
   async function handleCheck(e: React.FormEvent) {
     e.preventDefault();
@@ -125,7 +87,7 @@ export function SymptomChecker({ language, onFindCare }: { language: Language; o
               </label>
               <label className="block space-y-1 text-xs font-semibold text-[#172724]">
                 <span>{bn ? 'বর্তমান উপসর্গ বর্ণনা করুন' : 'Describe current symptoms'}</span>
-                <textarea rows={2} value={symptoms} onChange={e => setSymptoms(e.target.value)}
+                <textarea rows={2} maxLength={500} value={symptoms} onChange={e => setSymptoms(e.target.value)}
                   placeholder={bn
                     ? 'যেমন: জ্বর আছে, মাথা ব্যথা, কামড়ের জায়গায় চুলকানি'
                     : 'e.g. fever, headache, itching at wound site, difficulty swallowing'}

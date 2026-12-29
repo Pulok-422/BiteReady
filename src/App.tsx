@@ -216,7 +216,7 @@ export default function App() {
 
   useEffect(() => {
     // Subscribe to shortage queue — only confirmed shortages matter for the badge
-    const unsub = subscribeShortageQueue((items) => {
+    const unsub = subscribeShortageQueue(['confirmed'], (items) => {
       setShortageItems(items.filter(i => i.is_shortage === true));
     });
     return () => unsub();
@@ -444,6 +444,13 @@ export default function App() {
     [directoryState.records],
   );
 
+  // Oldest check date, so the list never looks fresher than its stalest entry
+  const savedListCheckedOn = new Date(
+    publishedFacilities.map((f) => f.updatedAt).sort()[0],
+  ).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+
   const searchOutput = useMemo(
     () =>
       searchPublishedCare({
@@ -479,7 +486,7 @@ export default function App() {
       results.map(({ facility }) => {
         const dirInfo = buildOfficialFacilityDirectionsUrl(facility);
         // Derive a simple vaccine status for map pin colour
-        const vaxItem = facility.availability?.['TCV'];
+        const vaxItem = facility.availability.vaccination;
         let vaccineStatus: 'ok' | 'shortage' | 'unknown' = 'unknown';
         if (vaxItem) {
           const ev = evaluateAvailabilityStatus(vaxItem, todayIso);
@@ -496,7 +503,7 @@ export default function App() {
           lng: dirInfo.destinationLng,
           usedEntrancePin: dirInfo.usedEntrancePin,
           clinicCounterName: facility.arrivalDetails.clinicCounterName,
-          phone: facility.contact?.phone ?? undefined,
+          phone: facility.clinicPhone || facility.publicPhone || undefined,
           distanceKm: result?.distanceKm ?? undefined,
           vaccineStatus,
         };
@@ -641,8 +648,9 @@ export default function App() {
             </div>
 
             {/* WASH TIMER — prominent, top of screen */}
-            <div className="rounded-xl border-2 border-[#145B52]/30 bg-white p-4">
+            <div className="rounded-xl border-2 border-[#145B52]/30 bg-white p-4 space-y-3">
               <WashTimer language={language} />
+              <VoiceGuide inline language={language} screen="action" />
             </div>
 
             <section className="space-y-3">
@@ -804,10 +812,9 @@ export default function App() {
                 {t.careHeading}
               </h1>
               {directoryState.source === 'baseline' && (
-                <div className="flex items-center gap-1.5 text-xs text-[#172724]/50">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#145B52]/40 animate-pulse" />
-                  <span>{language === 'bn' ? 'সর্বশেষ তথ্য লোড হচ্ছে…' : 'Syncing latest facility data…'}</span>
-                </div>
+                <p className="text-xs text-[#172724]/80">
+                  {t.savedListLabel}: {savedListCheckedOn}
+                </p>
               )}
             </div>
 
@@ -996,7 +1003,7 @@ export default function App() {
                 <div className="divide-y divide-[#172724]/15 bg-white rounded-xl border border-[#172724]/15">
                   <div className="px-4 py-3 bg-[#F2EFE6]/60 rounded-t-xl flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-bold text-[#172724]">
-                      {t.listCountLabel} ({results.length})
+                      {searchOutput.hasActiveOrigin ? t.listCountLabel : t.listAllLabel} ({results.length})
                     </h2>
                     {searchOutput.hasActiveOrigin && searchOutput.outsideRadiusCount > 0 && (
                       <span className="text-xs text-[#172724]/75 tabular-nums">
@@ -1004,6 +1011,9 @@ export default function App() {
                           ? `${radiusKm} কিমি ব্যাসার্ধের বাইরে ${searchOutput.outsideRadiusCount}টি দূরের কেন্দ্র বাদ দেওয়া হয়েছে`
                           : `${searchOutput.outsideRadiusCount} distant facilities excluded (> ${radiusKm} km)`}
                       </span>
+                    )}
+                    {!searchOutput.hasActiveOrigin && (
+                      <p className="w-full text-xs text-[#172724]/80">{t.listAllHint}</p>
                     )}
                   </div>
 
@@ -1423,7 +1433,7 @@ export default function App() {
                                   {t.registrySource} (DGHS #{facility.dghsCode})
                                 </a>
                               </li>
-                              {primaryEvidenceSource && (
+                              {/^https?:\/\//.test(primaryEvidenceSource) && (
                                 <li>
                                   <a
                                     className="underline text-[#145B52]"
@@ -1736,7 +1746,7 @@ export default function App() {
       </main>
 
       {/* Voice guide — floating, screen-aware */}
-      <VoiceGuide language={language} screen={screen as 'action' | 'care' | 'followup' | 'insights' | 'admin'} />
+      {screen !== 'action' && <VoiceGuide language={language} screen={screen as 'care' | 'followup' | 'insights' | 'admin'} />}
     </div>
   );
 }

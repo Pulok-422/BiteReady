@@ -38,7 +38,9 @@ const labels = {
   },
 };
 
-function screenForIntent(intent: unknown): Screen | undefined {
+function screenForIntent(
+  intent: unknown,
+): keyof (typeof labels)['en']['names'] | undefined {
   if (intent === 'OPEN_BITE_CARD') return 'action';
   if (intent === 'FIND_CARE') return 'care';
   if (intent === 'OPEN_PRACTICE') return 'insights';
@@ -58,7 +60,7 @@ export function VoiceNavigation({
   const [state, setState] = useState<
     'idle' | 'starting' | 'recording' | 'sending' | 'error'
   >('idle');
-  const [suggestion, setSuggestion] = useState<Screen>();
+  const [suggestion, setSuggestion] = useState<ReturnType<typeof screenForIntent>>();
   const stopRecording = useRef<() => void>(() => {});
   const t = labels[language];
 

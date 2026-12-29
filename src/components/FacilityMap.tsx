@@ -32,7 +32,8 @@ interface Props {
   onSelectFacility: (id: string) => void;
 }
 
-const ORS_KEY = '5b3ce3597851110001cf62486657245024e041b8b9eb7964dabd3fc0';
+// shortcut: readable in the built site, so use a free-quota key only; proxy it if routing ever costs money.
+const ORS_KEY = import.meta.env.VITE_ORS_API_KEY;
 
 const STATUS_COLOR: Record<string, string> = {
   ok: '#16a34a',
@@ -89,6 +90,7 @@ function makeOriginHtml() {
 }
 
 async function fetchRoute(
+  apiKey: string,
   origin: { lat: number; lng: number },
   dest: { lat: number; lng: number },
 ): Promise<{ coords: [number, number][]; distanceM: number; durationS: number } | null> {
@@ -97,7 +99,7 @@ async function fetchRoute(
     const res = await fetch(url, {
       method: 'POST',
       headers: {
-        'Authorization': ORS_KEY,
+        'Authorization': apiKey,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -168,14 +170,14 @@ export function FacilityMap({
         attributionControl: false,
       });
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
+      // shortcut: OSM's volunteer-run tiles have no uptime guarantee; use a paid provider if traffic grows
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
       }).addTo(map);
 
       // Custom attribution bottom-left
       L.control.attribution({ position: 'bottomleft', prefix: '' })
-        .addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com">CARTO</a> · <a href="https://openrouteservice.org">ORS</a>')
+        .addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://openrouteservice.org">ORS</a>')
         .addTo(map);
 
       mapRef.current = map;
@@ -189,9 +191,21 @@ export function FacilityMap({
     };
   }, []);
 
+  // On phones the map mounts hidden (0×0). Re-measure on resize; `visible` makes the markers refit once shown.
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ready || !containerRef.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      mapRef.current?.invalidateSize();
+      setVisible(entry.contentRect.width > 0);
+    });
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [ready]);
+
   // ── Draw facility markers ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!ready || !mapRef.current || !LRef.current) return;
+    if (!ready || !visible || !mapRef.current || !LRef.current) return;
     const L = LRef.current;
     const map = mapRef.current;
 
@@ -240,7 +254,7 @@ export function FacilityMap({
       map.fitBounds(bounds, { padding: [44, 44], maxZoom: 14 });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, facilities, selectedId, origin, language]);
+  }, [ready, visible, facilities, selectedId, origin, language]);
 
   // ── Origin blip ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -280,7 +294,7 @@ export function FacilityMap({
 
   // ── Show route via ORS ─────────────────────────────────────────────────────
   const showRoute = useCallback(async (facility: MapFacility) => {
-    if (!origin || !mapRef.current || !LRef.current) return;
+    if (!ORS_KEY || !origin || !mapRef.current || !LRef.current) return;
     const L = LRef.current;
     const map = mapRef.current;
 
@@ -290,7 +304,7 @@ export function FacilityMap({
     setRouteError(false);
     setRouteLoading(true);
 
-    const result = await fetchRoute(origin, { lat: facility.lat, lng: facility.lng });
+    const result = await fetchRoute(ORS_KEY, origin, { lat: facility.lat, lng: facility.lng });
     setRouteLoading(false);
 
     if (!result) {
@@ -418,7 +432,7 @@ export function FacilityMap({
 
           {/* Action buttons */}
           <div className="flex flex-wrap gap-2">
-            {origin && (
+            {ORS_KEY && origin && (
               <button
                 type="button"
                 disabled={routeLoading}

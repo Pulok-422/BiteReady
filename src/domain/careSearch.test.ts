@@ -11,9 +11,12 @@ import {
   type RawSourceFacilityJson,
 } from './verifiedDirectory.ts';
 
-const RAW_FACILITIES = JSON.parse(
-  fs.readFileSync(new URL('./facilities.json', import.meta.url), 'utf8'),
-) as RawSourceFacilityJson[];
+// The three original pilot facilities; expectations below are written against them.
+const RAW_FACILITIES = (
+  JSON.parse(
+    fs.readFileSync(new URL('./facilities.json', import.meta.url), 'utf8'),
+  ) as RawSourceFacilityJson[]
+).slice(0, 3);
 
 const SEEDED = buildSeedFacilitiesFromSource(RAW_FACILITIES);
 

@@ -79,6 +79,7 @@ function mapFacilityDoc(data: DocumentData): DirectoryFacilityRecord {
   };
   return {
     ...rec,
+    updatedByEmail: rec.updatedByEmail ?? '', // absent from public documents
     updatedAt: timestampToIso(rec.updatedAt),
     publishedAt: rec.publishedAt ? timestampToIso(rec.publishedAt) : undefined,
   };
@@ -114,6 +115,16 @@ function facilityRecordToFirestorePayload(
   }
 
   return base;
+}
+
+/** publicFacilities is world-readable, so staff email addresses stay in the draft copy. */
+function withoutStaffEmails(
+  payload: ReturnType<typeof facilityRecordToFirestorePayload>,
+): DocumentData {
+  const publicPayload: DocumentData = { ...payload };
+  delete publicPayload.updatedByEmail;
+  delete publicPayload.publishedByEmail;
+  return publicPayload;
 }
 
 function readCachedPublished(): {
@@ -505,7 +516,7 @@ export async function publishFacilityToFirestore(params: {
 
   const batch = writeBatch(db);
   batch.set(doc(db, 'draftFacilities', toPublish.id), payload);
-  batch.set(doc(db, 'publicFacilities', toPublish.id), payload);
+  batch.set(doc(db, 'publicFacilities', toPublish.id), withoutStaffEmails(payload));
   const logId = createAuditId('pub');
   batch.set(doc(db, 'auditLogs', logId), {
     id: logId,
@@ -558,7 +569,7 @@ export async function seedBaselineFacilitiesToFirestore(actor: {
     );
     batch.set(doc(db, 'draftFacilities', record.id), payload);
     if (canPublish) {
-      batch.set(doc(db, 'publicFacilities', record.id), payload);
+      batch.set(doc(db, 'publicFacilities', record.id), withoutStaffEmails(payload));
     }
   }
 
@@ -653,21 +664,12 @@ export async function resolveModerationReportInFirestore(params: {
 }): Promise<void> {
   const path = `moderationReports/${params.report.id}`;
   try {
-    await setDoc(
-      doc(db, 'moderationReports', params.report.id),
-      {
-        id: params.report.id,
-        facilityId: params.report.facilityId,
-        reason: params.report.reason,
-        note: params.report.note,
-        status: params.nextStatus,
-        resolutionNote: params.resolutionNote.trim().slice(0, 400),
-        createdAt: params.report.createdAt,
-        closedAt: serverTimestamp(),
-        closedByUid: params.actorUid,
-      },
-      { merge: false },
-    );
+    await updateDoc(doc(db, 'moderationReports', params.report.id), {
+      status: params.nextStatus,
+      resolutionNote: params.resolutionNote.trim().slice(0, 400),
+      closedAt: serverTimestamp(),
+      closedByUid: params.actorUid,
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -716,35 +718,17 @@ export interface ShortageQueueItem {
   detectedDate: string;
   detectedAt: string;
   reviewedAt: string | null;
-  reviewedByEmail: string | null;
+  reviewedByUid: string | null;
   source: string;
 }
 
-export async function fetchShortageQueue(): Promise<ShortageQueueItem[]> {
-  const q = query(
-    collection(db, 'shortages_queue'),
-    where('status', 'in', ['pending', 'confirmed']),
-    orderBy('detectedAt', 'desc'),
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      ...(data as ShortageQueueItem),
-      id: d.id,
-      detectedAt: data.detectedAt instanceof Timestamp
-        ? data.detectedAt.toDate().toISOString()
-        : (data.detectedAt ?? ''),
-    };
-  });
-}
-
 export function subscribeShortageQueue(
+  statuses: ShortageQueueItem['status'][],
   callback: (items: ShortageQueueItem[]) => void,
 ): () => void {
   const q = query(
     collection(db, 'shortages_queue'),
-    where('status', 'in', ['pending', 'confirmed']),
+    where('status', 'in', statuses),
     orderBy('detectedAt', 'desc'),
   );
   return onSnapshot(q, (snap) => {
@@ -760,18 +744,18 @@ export function subscribeShortageQueue(
         };
       }),
     );
-  });
+  }, () => callback([]));
 }
 
 export async function reviewShortageItem(
   id: string,
   action: 'confirmed' | 'dismissed',
-  reviewerEmail: string,
+  reviewerUid: string,
 ): Promise<void> {
   await updateDoc(doc(db, 'shortages_queue', id), {
     status: action,
     reviewedAt: serverTimestamp(),
-    reviewedByEmail: reviewerEmail,
+    reviewedByUid: reviewerUid,
   });
 }
 

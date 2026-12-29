@@ -136,9 +136,6 @@ function ShortageCard({
           </button>
         </div>
       )}
-      {item.status === 'confirmed' && item.reviewedByEmail && (
-        <p className="text-[11px] text-teal-700">Confirmed by {item.reviewedByEmail}</p>
-      )}
     </div>
   );
 }
@@ -173,7 +170,7 @@ export function AdminDashboard({ headingRef }: Props) {
     setLoading(true);
 
     // Subscribe to shortage queue in real-time
-    const unsub = subscribeShortageQueue(setQueue);
+    const unsub = subscribeShortageQueue(['pending', 'confirmed'], setQueue);
 
     // Load metrics + monitor runs
     Promise.all([fetchDailyMetrics(14), fetchMonitorRuns(20)])
@@ -191,10 +188,10 @@ export function AdminDashboard({ headingRef }: Props) {
   }
 
   async function handleReview(id: string, action: 'confirmed' | 'dismissed') {
-    if (!user?.email) return;
+    if (!user) return;
     setBusyId(id);
     try {
-      await reviewShortageItem(id, action, user.email);
+      await reviewShortageItem(id, action, user.uid);
       setStatusMsg({ ok: true, text: `Shortage signal ${action}.` });
     } catch (e) {
       setStatusMsg({ ok: false, text: e instanceof Error ? e.message : 'Failed' });

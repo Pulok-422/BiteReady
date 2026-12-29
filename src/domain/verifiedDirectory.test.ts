@@ -11,9 +11,12 @@ import {
   validatePublishReadinessForRecord,
 } from './verifiedDirectory.ts';
 
-const RAW_FACILITIES = JSON.parse(
-  fs.readFileSync(new URL('./facilities.json', import.meta.url), 'utf8'),
-) as RawSourceFacilityJson[];
+// The three original pilot facilities; expectations below are written against them.
+const RAW_FACILITIES = (
+  JSON.parse(
+    fs.readFileSync(new URL('./facilities.json', import.meta.url), 'utf8'),
+  ) as RawSourceFacilityJson[]
+).slice(0, 3);
 
 test('buildSeedFacilitiesFromSource preserves real registry codes and keeps unverified fields strictly UNKNOWN', () => {
   const seeded = buildSeedFacilitiesFromSource(RAW_FACILITIES);
